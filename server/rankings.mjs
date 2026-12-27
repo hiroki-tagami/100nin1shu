@@ -1,0 +1,111 @@
+// Node 22.13 以降。SQLite のトランザクション内で同じ条件の上位10件を確定する。
+import http from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+const database = process.env.RANKING_DB || './data/rankings.sqlite';
+mkdirSync(dirname(database), { recursive: true });
+const db = new DatabaseSync(database);
+db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+  CREATE TABLE IF NOT EXISTS records (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL,
+    competition TEXT NOT NULL, mode TEXT NOT NULL, setting INTEGER NOT NULL,
+    name TEXT NOT NULL, completed INTEGER NOT NULL, score INTEGER NOT NULL,
+    time REAL NOT NULL, peakKpm INTEGER NOT NULL, averageKpm INTEGER NOT NULL,
+    date INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting);`);
+
+const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,150,300,600] };
+const modes = ['upper','lower','full','split','recall'];
+const origins = new Set((process.env.RANKING_ORIGINS || 'http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173').split(',').map(s => s.trim()));
+const order = `ORDER BY completed DESC,
+  CASE WHEN competition='target' OR (competition='hundred' AND completed=100) THEN time ELSE 0 END ASC,
+  score DESC, date ASC, id ASC LIMIT 10`;
+const cols = 'id,name,completed,score,time,peakKpm,averageKpm,date';
+const exact = 'competition=? AND mode=? AND setting=?';
+const readBoard = db.prepare(`SELECT ${cols} FROM records WHERE ${exact} ${order}`);
+const readAll = db.prepare(`SELECT ${cols} FROM records WHERE competition=? AND mode=? ${order}`);
+const trimBoard = db.prepare(`DELETE FROM records WHERE ${exact} AND id NOT IN (SELECT id FROM records WHERE ${exact} ${order})`);
+const find = db.prepare('SELECT owner,competition,mode,setting FROM records WHERE id=?');
+const insert = db.prepare('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+const rename = db.prepare('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?');
+function fail(status, message) { throw Object.assign(new Error(message), { status }); }
+function board(competition, mode, limit, allowAll) {
+  if (!Object.hasOwn(limits, competition) || !modes.includes(mode)) fail(400, '競技条件が不正です');
+  if (allowAll && competition === 'hundred' && limit === 'all') return [competition, mode];
+  if (!limits[competition].includes(limit)) fail(400, '枚数または時間が不正です');
+  return [competition, mode, limit];
+}
+function integer(n, max) { return Number.isSafeInteger(n) && n >= 0 && n <= max; }
+
+function save(data) {
+  if (!data || typeof data !== 'object') fail(400, '記録が不正です');
+  const {competition, mode, limit, id, token, revision, name, completed, score, time, peakKpm, averageKpm} = data;
+  const group = board(competition, mode, limit, false);
+  if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id) || typeof token !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(token) || !integer(revision, 1000000) ||
+      typeof name !== 'string' || !name.trim() || name.length > 12 || /[\u0000-\u001f\u007f]/u.test(name) ||
+      !integer(completed, competition === 'fixed' ? 100000 : 100) || (competition === 'target' && completed !== limit) ||
+      !integer(score, 1e9) || !Number.isFinite(time) || time <= 0 || !integer(peakKpm, 1e7) || !integer(averageKpm, 1e7)) fail(400, '記録が不正です');
+  const owner = createHash('sha256').update(token).digest('hex');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const old = find.get(id);
+    if (old) {
+      if (old.owner !== owner || old.competition !== competition || old.mode !== mode || old.setting !== limit) fail(409, '記録を変更できません');
+      // 得点・タイムは初回確定。遅れて届いた古い名前で上書きしない。
+      rename.run(name.trim(), revision, id, revision);
+    } else {
+      insert.run(id,owner,revision,...group,name.trim(),completed,score,time,peakKpm,averageKpm,Date.now());
+    }
+    trimBoard.run(...group,...group);
+    const rows = readBoard.all(...group);
+    db.exec('COMMIT');
+    return rows;
+  } catch (error) { db.exec('ROLLBACK'); throw error; }
+}
+async function jsonBody(req) {
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json') fail(415, 'JSONが必要です');
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 4096) fail(413, '記録が大きすぎます');
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { fail(400, 'JSONが不正です'); }
+}
+const server = http.createServer(async (req, res) => {
+  res.setHeader('Content-Type','application/json; charset=utf-8');
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('Vary','Origin');
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname !== '/api/rankings') fail(404, 'APIが見つかりません');
+    const origin = req.headers.origin;
+    if (origin && !origins.has(origin)) fail(403, '公開元の設定を確認してください');
+    if (origin) res.setHeader('Access-Control-Allow-Origin',origin);
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers','Content-Type');
+      res.writeHead(204); res.end(); return;
+    }
+    let rows;
+    if (req.method === 'GET') {
+      const query = url.searchParams;
+      const limit = query.get('limit');
+      const group = board(query.get('competition'), query.get('mode'), limit === 'all' ? limit : Number(limit), true);
+      rows = group.length === 2 ? readAll.all(...group) : readBoard.all(...group);
+    } else if (req.method === 'POST') rows = save(await jsonBody(req));
+    else fail(405, '未対応のメソッドです');
+    res.end(JSON.stringify(rows));
+  } catch (error) {
+    if (!error.status) console.error(error);
+    res.writeHead(error.status || 500);
+    res.end(JSON.stringify({error: error.status ? error.message : '保存先に接続できません'}));
+  }
+});
+server.listen(Number(process.env.PORT || 8787), process.env.HOST || '127.0.0.1', () => console.log('ランキングAPI起動', server.address().port));

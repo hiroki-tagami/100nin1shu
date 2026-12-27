@@ -6,6 +6,7 @@ COPY package.json ./
 RUN npm install
 
 COPY . .
+ARG VITE_RANKING_API_URL
 RUN npm run build
 
 # Serve the compiled static site with Nginx.

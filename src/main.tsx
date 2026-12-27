@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
@@ -5,6 +6,8 @@ import './style.css';
 // 表示する本文と、スペースを含む入力用の読みは JSON で管理する。
 import poems from './poems.json';
 import ruby from './poem-ruby.json';
+
+const rankingEndpoint = import.meta.env.VITE_RANKING_API_URL || '/api/rankings';
 
 // 各かなの先頭の綴りをガイドに使い、同じかなに対応する別の綴りも受け付ける。
 const spelling = new Map<string, string[]>();
@@ -282,6 +285,8 @@ function startKotoLoop(context: AudioContext) {
 
 // 入力位置を左から約 2 割に固定し、打った文字数のぶんだけ行を左へ送る。
 const laneStyle = `
+  .menu-key-hint { margin:0 0 10px; color:#e4dbbf; font-size:12px; line-height:1.6; }
+  .karuta-menu fieldset:focus-within legend { color:#ffe19c; }
   .karuta-menu .competition-picker { margin-bottom:15px; }
   .ranking-card .rank-row { height:auto; min-height:48px; row-gap:2px; padding-block:6px; }
   .result-ranking { min-width:0; border:1px solid #827653; border-radius:4px; padding:12px 16px; background:#20302a; }
@@ -472,6 +477,7 @@ const laneStyle = `
     padding:3px 5px; background:#982923; color:white; font:700 12px/1.3 sans-serif; }
   .typing-stats { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 26px;
     margin:12px auto; font-variant-numeric:tabular-nums; }
+  .typing-stats .per-second { display:block; margin-top:2px; color:#d5dece; font-size:14px; }
   .typing-stats dt { color:#bac6bc; font-size:12px; }
   .typing-stats dd { color:#f0d8a3; margin:3px 0 0; font-size:18px; }
   .lane-enter { margin-left: 18%; animation: arrive-from-right 650ms ease-out both; }
@@ -562,47 +568,127 @@ function ReadingLane({ parts, typed, showMiss }: { parts: GuidePart[]; typed: st
 }
 
 // Fisher–Yates で山札を一度だけ作り、各問では先頭から順番に消費する。
-function shufflePoems(source: typeof poems) {
+function shufflePoems(source: typeof poems, previousNo?: number) {
   const deck = [...source];
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
+  if (deck.length > 1 && deck[0].no === previousNo) [deck[0], deck[1]] = [deck[1], deck[0]];
   return deck;
 }
 
-// Commons の個別ファイルでパブリックドメイン表示を確認した読み札のみを使用する。
-// 歌を追加しても未知の画像を番号から推測して読み込まない。
-const verifiedCardNumbers = new Set([
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
-  13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
-  25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
-  37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
-  49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
-  61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72,
-  73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,
-  85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96,
-  97, 98, 99, 100,
-]);
+// Commons で権利表示を確認した100枚の配信ディレクトリ（札番号順）。
+// ファイル名の MD5 の先頭2桁。画像本体を直接取得し、出典リンクには Commons のページを使う。
+const cardDirectories = [
+  '04 95 f6 37 cd fe 46 d0 94 29 7e b4 85 94 05 8b 2c c6 85 97',
+  '3b 11 e4 01 d2 b4 7b af cf 8a ce a6 ef f6 32 f7 c5 a5 7b 7b',
+  '61 54 2a 2c 40 5a 0f 97 b8 85 48 08 02 a0 31 99 13 71 0f ae',
+  'fb d7 be 25 51 26 93 0e d9 75 1b 2b a2 00 55 da e2 bf 1d f9',
+  'da f2 be 05 06 61 9f 4c b1 82 c3 d2 f2 2f a6 83 cb 00 8c ff',
+].join(' ').split(' ');
+
+function cardArtwork(no: number) {
+  const directory = cardDirectories[no - 1];
+  if (!directory) return null;
+  const file = 'Hyakuninisshu_' + String(no).padStart(3, '0') + '.jpg';
+  const commons = 'https://commons.wikimedia.org/wiki/';
+  return {
+    src: `https://upload.wikimedia.org/wikipedia/commons/${directory[0]}/${directory}/${file}`,
+    source: commons + 'File:' + file,
+    fallback: commons + 'Special:FilePath/' + file,
+  };
+}
+
+type CardArtwork = NonNullable<ReturnType<typeof cardArtwork>>;
+
+async function decodeCard(response: Response) {
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
+    throw new Error('読み札の画像を取得できませんでした');
+  }
+  const image = new Image();
+  image.decoding = 'async';
+  image.src = URL.createObjectURL(await response.blob());
+  try {
+    await image.decode();
+    return image;
+  } catch (error) {
+    URL.revokeObjectURL(image.src);
+    throw error;
+  }
+}
+
+async function loadCardImage(artwork: CardArtwork) {
+  try {
+    const cache = await window.caches.open('hyakunin-typing-poet-cards-v1');
+    const saved = await cache.match(artwork.src);
+    if (saved) {
+      try {
+        return await decodeCard(saved);
+      } catch {
+        // 壊れた保存データは破棄して、同じ札を取り直す。
+        await cache.delete(artwork.src);
+      }
+    }
+    const response = await fetch(artwork.src, { credentials: 'omit' });
+    const copy = response.clone();
+    const image = await decodeCard(response);
+    // 容量不足でも今回の表示はできる。保存の完了を札の表示条件にしない。
+    void cache.put(artwork.src, copy).catch(() => {});
+    return image;
+  } catch {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = artwork.fallback;
+    image.decode?.().catch(() => {});
+    return image;
+  }
+}
+
+// 先読みと表示が重なったら、通信もデコード済みの画像も共有する。
+const activeCardImages = new Map<string, { users: number; ready: Promise<HTMLImageElement> }>();
+function acquireCardImage(artwork: CardArtwork) {
+  const key = artwork.src;
+  const entry = activeCardImages.get(key) ?? { users: 0, ready: loadCardImage(artwork) };
+  activeCardImages.set(key, entry);
+  entry.users++;
+  return {
+    ready: entry.ready,
+    release() {
+      entry.users--;
+      void entry.ready.then(image => {
+        // 先読みから表示へ移る同じ描画周期内の引き継ぎを待ってから解放する。
+        if (entry.users || activeCardImages.get(key) !== entry) return;
+        activeCardImages.delete(key);
+        if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
+      });
+    },
+  };
+}
 
 function PoetCard({ poem }: { poem: (typeof poems)[number] }) {
   const [failed, setFailed] = useState(false);
-  const verified = verifiedCardNumbers.has(poem.no);
+  const [src, setSrc] = useState<string>();
+  const artwork = useMemo(() => cardArtwork(poem.no), [poem.no]);
+  useEffect(() => {
+    if (!artwork) return;
+    const card = acquireCardImage(artwork);
+    let visible = true;
+    void card.ready.then(image => { if (visible) setSrc(image.src); });
+    return () => { visible = false; card.release(); };
+  }, [artwork]);
   const number = String(poem.no).padStart(3, '0');
-  const file = 'Hyakuninisshu_' + number + '.jpg';
-  const commons = 'https://commons.wikimedia.org/wiki/';
-  const source = commons + 'File:' + file;
   return <figure className="poet-card">
-    {verified && <a href={source} target="_blank" rel="noreferrer"
+    {artwork && <a href={artwork.source} target="_blank" rel="noreferrer"
        aria-label={poem.poet + 'の読み札と権利情報を開く'}>
       {failed ? <span className="card-unavailable">読み札を見る ↗</span> :
-        <img src={commons + 'Special:FilePath/' + file} alt={poem.poet + 'の読み札'}
+        <img src={src} alt={poem.poet + 'の読み札'}
              width="87" height="120" decoding="async" onError={() => setFailed(true)} />}
     </a>}
     <figcaption>
       <strong>{poem.poet}</strong>
       <small>第 {number} 首</small>
-      {verified && <a className="image-credit" href={source} target="_blank" rel="noreferrer">
+      {artwork && <a className="image-credit" href={artwork.source} target="_blank" rel="noreferrer">
         Wikimedia Commons · パブリックドメイン ↗
       </a>}
     </figcaption>
@@ -614,6 +700,7 @@ function typingMetrics(correct: number, misses: number, seconds: number) {
   return {
     missRate: attempts ? (100 * misses / attempts).toFixed(1) : '0.0',
     kpm: seconds > 0 ? Math.round(correct * 60 / seconds) : 0,
+    kps: seconds > 0 ? correct / seconds : 0,
   };
 }
 
@@ -621,7 +708,8 @@ const speedWindowMs = 5000;
 function windowKpm(count: number, runMs: number) {
   // 開始から5秒に満たない間は実際にプレイした時間を使う。
   const windowMs = Math.min(speedWindowMs, runMs);
-  return windowMs > 0 ? Math.round(count * 60000 / windowMs) : 0;
+  // 結果画面では分と秒をそれぞれの精度で表示するため、ここでは丸めない。
+  return windowMs > 0 ? count * 60000 / windowMs : 0;
 }
 
 // 上下の境界は本文と読みの対応から求める。JSON の空白が単語単位でも扱える。
@@ -705,6 +793,38 @@ function readRankings(key: string): RecordRow[] {
   }
 }
 
+async function rankingRequest(url: URL, init: RequestInit = {}): Promise<RecordRow[]> {
+  const response = await fetch(url, { ...init, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error('ランキングAPIに接続できません');
+  const rows: unknown = await response.json();
+  if (!Array.isArray(rows) || rows.some(row => !row || typeof row.name !== 'string' || typeof row.score !== 'number')) {
+    throw new Error('ランキングの応答が不正です');
+  }
+  return rows;
+}
+
+function randomHex(bytes: number) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), n => n.toString(16).padStart(2, '0')).join('');
+}
+
+function SharedRanking({ mode, competition, limit }: { mode: VerseMode; competition: Competition; limit: string }) {
+  const [rows, setRows] = useState<RecordRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const url = new URL(rankingEndpoint, window.location.href);
+    url.search = new URLSearchParams({ mode, competition, limit }).toString();
+    setRows(null);
+    setFailed(false);
+    rankingRequest(url).then(next => { if (active) setRows(next); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [mode, competition, limit, attempt]);
+  if (failed) return <p role="status">ランキングを取得できませんでした。 <button onClick={() => setAttempt(n => n + 1)}>再読み込み</button></p>;
+  return rows ? <RankingList rows={rows} competition={competition} /> : <p role="status">ランキングを読み込み中…</p>;
+}
+
 // 時間制モードで、対象の句をノーミスで打ち切ったときの基本加算（秒）。
 // 片句コースには「上下ともノーミス」の加算がない。上の句（平均34打）と下の句（平均29打）で、初級の完走目安をそろえる。
 const halfBonusByMode = { upper: 16, lower: 12, split: 5, full: 5, recall: 3 } satisfies Record<VerseMode, number>;
@@ -745,7 +865,7 @@ function HomeScreen({ startButton, openSettings, openRanking }: {
   useEffect(() => {
     try { sessionStorage.setItem('uta-featured-poem', String(featured.no)); } catch { /* 表示はそのまま続ける。 */ }
   }, [featured]);
-  return <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌詠み。</p><div className="hero-buttons"><button className="primary" ref={startButton} onClick={openSettings}>札を選んで遊ぶ <span>↗</span></button><button className="text-link" onClick={openRanking}>ランキングを見る <span>→</span></button></div><div className="hero-note"><span className="pulse"/> いつでも、何度でも挑戦できます</div></div><div className="hero-art"><div className="sun"/><div className="vertical-poem">{[featured.upper, featured.lower].join(' ').split(/\s+/).map((phrase, i) => <React.Fragment key={i}>{i > 0 && <br/>}{phrase}</React.Fragment>)}</div><div className="card-annotation">No. {String(featured.no).padStart(3, '0')} <span>{featured.poet}</span></div><div className="hero-counter"><strong>{poems.length}</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>;
+  return <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌詠み。</p><div className="hero-buttons"><button className="primary" ref={startButton} onClick={openSettings} aria-keyshortcuts="Enter Space">札を選んで遊ぶ <span>↗</span></button><button className="text-link" onClick={openRanking}>ランキングを見る <span>→</span></button></div><div className="hero-note"><kbd>Enter</kbd> または <kbd>Space</kbd> で遊びの設定へ</div></div><div className="hero-art"><div className="sun"/><div className="vertical-poem">{[featured.upper, featured.lower].join(' ').split(/\s+/).map((phrase, i) => <React.Fragment key={i}>{i > 0 && <br/>}{phrase}</React.Fragment>)}</div><div className="card-annotation">No. {String(featured.no).padStart(3, '0')} <span>{featured.poet}</span></div><div className="hero-counter"><strong>{poems.length}</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>;
 }
 
 function RankingList({ rows, competition, currentId }: {
@@ -776,6 +896,7 @@ function RankingScreen({ initialCompetition, initialMode, initialCards, initialS
 }) {
   const [competition, setCompetition] = useState(initialCompetition);
   const [mode, setMode] = useState(initialMode);
+  const [archive, setArchive] = useState(false);
   const [cards, setCards] = useState(String(initialCards));
   const [seconds, setSeconds] = useState(String(initialSeconds));
   const [duration, setDuration] = useState(initialDuration);
@@ -784,7 +905,7 @@ function RankingScreen({ initialCompetition, initialMode, initialCards, initialS
   const unit = target ? '枚' : '秒';
   const max = target ? poems.length : 3600;
   const recordedLimits = useMemo(() => {
-    if (classic) return [];
+    if (classic || !archive) return [];
     const values: number[] = [];
     const prefix = rankingKey(mode) + '-' + competition + '-';
     try {
@@ -796,22 +917,22 @@ function RankingScreen({ initialCompetition, initialMode, initialCards, initialS
       }
     } catch { /* 保存が制限されている環境でもプリセットを選べる。 */ }
     return values.sort((a, b) => a - b);
-  }, [classic, mode, competition, unit, max]);
+  }, [classic, mode, competition, unit, max, archive]);
   const presets = target ? cardChoices : timeChoices;
   const pastLimits = recordedLimits.filter(value => !presets.includes(value));
   const requested = Number(target ? cards : seconds);
   const selected = presets.includes(requested) || pastLimits.includes(requested) ? requested : presets[0];
   const limit = classic ? Number(duration) : selected;
   const legacyKey = rankingKey(mode);
-  const legacy = classic ? readRankings(legacyKey) : [];
+  const legacy = classic && archive ? readRankings(legacyKey) : [];
   // 初期持ち時間を持たない旧100首記録は、秒数を推測せず総合にも含める。
   let rows: RecordRow[] = [];
-  if (classic && duration === 'all') {
+  if (archive && classic && duration === 'all') {
     const byDuration = classicDurations.map(value => readRankings(competitionKey(mode, competition, value)));
     rows = topTen(legacy.concat(...byDuration), competition);
-  } else if (classic && duration === 'legacy') {
+  } else if (archive && classic && duration === 'legacy') {
     rows = legacy;
-  } else {
+  } else if (archive) {
     rows = readRankings(competitionKey(mode, competition, limit));
   }
 
@@ -820,6 +941,10 @@ function RankingScreen({ initialCompetition, initialMode, initialCards, initialS
   return <article id="ranking" className="ranking-card">
     <div className="ranking-heading"><div><span className="section-label">TOP PLAYERS</span><h2>ランキング</h2></div><span className="ranking-icon" aria-hidden="true">♛</span></div>
     <div className="rank-filters" role="group" aria-label="ランキングの表示条件">
+      <label>保存先<select value={archive ? 'old' : 'shared'} onChange={e => {
+        setArchive(e.target.value === 'old');
+        if (duration === 'legacy') setDuration('all');
+      }}><option value="shared">みんなの記録</option><option value="old">この端末の以前の記録</option></select></label>
       <label>競技<select value={competition} onChange={e => setCompetition(e.target.value as Competition)}>
         {(Object.keys(competitions) as Competition[]).map(c => <option key={c} value={c}>{competitions[c]}</option>)}
       </select></label>
@@ -829,7 +954,7 @@ function RankingScreen({ initialCompetition, initialMode, initialCards, initialS
       {classic ? <label>開始時の持ち時間<select value={duration} onChange={e => setDuration(e.target.value)}>
         <option value="all">すべて</option>
         {classicDurations.map(n => <option key={n} value={n}>{n}秒</option>)}
-        <option value="legacy">以前の記録（持ち時間不明）</option>
+        {archive && <option value="legacy">以前の記録（持ち時間不明）</option>}
       </select></label> : <label>{target ? '指定枚数' : '制限時間（秒）'}
         <select value={selected} onChange={e => setLimit(e.target.value)}>
           {presets.map(value => <option key={value} value={value}>{value}{unit}{recordedLimits.includes(value) ? '（記録あり）' : ''}</option>)}
@@ -839,8 +964,9 @@ function RankingScreen({ initialCompetition, initialMode, initialCards, initialS
         </select>
       </label>}
     </div>
-    <RankingList rows={rows} competition={competition} />
-    <div className="ranking-foot"><span>この端末の記録</span><span>TOP 10</span></div>
+    {archive ? <RankingList rows={rows} competition={competition} /> :
+      <SharedRanking key={mode + competition + (classic ? duration : selected)} mode={mode} competition={competition} limit={classic ? duration : String(selected)} />}
+    <div className="ranking-foot"><span>{archive ? 'この端末の以前の記録' : 'みんなの記録'}</span><span>TOP 10</span></div>
   </article>;
 }
 
@@ -870,7 +996,10 @@ function App() {
   const screenRoot = useRef<HTMLElement>(null);
   React.useLayoutEffect(() => {
     window.scrollTo?.(0, 0);
-    if (screen !== 'play') screenRoot.current?.focus({ preventScroll: true });
+    if (screen === 'settings') {
+      // 前回の競技札にフォーカスして、入った直後から矢印で選べるようにする。
+      screenRoot.current?.querySelector<HTMLInputElement>('input[name="competition"]:checked')?.focus({ preventScroll: true });
+    } else if (screen !== 'play') screenRoot.current?.focus({ preventScroll: true });
   }, [screen]);
   const [bgmOn, setBgmOn] = useStoredSetting('bgmOn', true, [true, false]);
   function toggleMusic() {
@@ -921,7 +1050,7 @@ function App() {
   const condition = timeAttack ? cardTarget + '枚' : fixedTime ? fixedSeconds + '秒' : '';
   const matchLabel = competitions[competition] + (condition ? '・' + condition : '');
   // 開始時の持ち時間も保存先の条件に含め、ボーナスで延長した秒数とは区別する。
-  const recordKey = competitionKey(mode, competition, timeAttack ? cardTarget : roundSeconds);
+  const rankingLimit = timeAttack ? cardTarget : roundSeconds;
   const [left, setLeft] = useState(seconds);
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState('');
@@ -933,10 +1062,11 @@ function App() {
   const [liveSeconds, setLiveSeconds] = useState(0);
   const [score, setScore] = useState(0);
   const [name, setName] = useState('');
-  const [rankings, setRankings] = useState<RecordRow[]>(() => readRankings(recordKey));
-  useEffect(() => setRankings(readRankings(recordKey)), [recordKey]);
-  const resultRow = useRef<RecordRow | null>(null);
+  const [rankings, setRankings] = useState<RecordRow[] | null>(null);
+  const resultRow = useRef<(RecordRow & { token: string }) | null>(null);
+  const [submission, setSubmission] = useState({ name: '名無し', revision: 0 });
   const [recordStatus, setRecordStatus] = useState('');
+  const [saveFailed, setSaveFailed] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const missShake = useRef<Animation | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -950,7 +1080,20 @@ function App() {
   const cardCorrectKeys = useRef(0);
   const elapsed = useRef(0);
   const [order, setOrder] = useState(poems);
+  const followingDeck = useRef<typeof poems | null>(null);
   const current = order[Math.min(index, order.length - 1)];
+  useEffect(() => {
+    let upcoming = screen === 'ready' ? order[0] : playing ? order[index + 1] : undefined;
+    if (playing && fixedTime && !upcoming) {
+      // 最後の札を詠む間に次の山札を確定し、一巡した後も同じ先読み画像を使う。
+      followingDeck.current ??= shufflePoems(poems, current.no);
+      upcoming = followingDeck.current[0];
+    }
+    const artwork = upcoming && cardArtwork(upcoming.no);
+    if (!artwork || typeof Image === 'undefined') return;
+    const card = acquireCardImage(artwork);
+    return card.release;
+  }, [screen, playing, fixedTime, order, index, current.no]);
   const poemLines = useMemo(() => alignPoem(current.upper, current.lower, current.reading), [current]);
   const boundary = upperLength(current, poemLines);
   const reading = current.reading.replace(/\s+/gu, '');
@@ -1076,9 +1219,8 @@ function App() {
       setIndex(index + 1);
     } else {
       // 固定時間では百首を打ち切っても時計が優先。山札を一巡するごとに再抽選する。
-      const deck = shufflePoems(poems);
-      if (deck.length > 1 && deck[0].no === current.no) [deck[0], deck[1]] = [deck[1], deck[0]];
-      setOrder(deck);
+      setOrder(followingDeck.current ?? shufflePoems(poems, current.no));
+      followingDeck.current = null;
       setIndex(0);
     }
   }
@@ -1121,11 +1263,41 @@ function App() {
     setTyped('');
     setLeft(roundSeconds);
     resultRow.current = null;
+    setRankings(null);
+    setName('');
+    setSubmission({ name: '名無し', revision: 0 });
+    setSaveFailed(false);
     setRecordStatus('');
+  }
+
+  function handleMenuKey(event: React.KeyboardEvent<HTMLFormElement>) {
+    const radio = event.target;
+    if (!(radio instanceof HTMLInputElement) || radio.type !== 'radio'
+        || event.nativeEvent.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      if (!event.repeat) event.currentTarget.requestSubmit();
+      return;
+    }
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+    const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+    // 横は同じ項目の候補を選択。縦は別の項目の選択済みの札に移動する。
+    // 競技によって最後の項目が変わるので、現在表示されているラジオボタンから求める。
+    const selector = horizontal ? 'input[type="radio"][name="' + radio.name + '"]' : 'input[type="radio"]:checked';
+    const choices = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>(selector));
+    const index = choices.indexOf(radio);
+    if (index < 0) return;
+    const next = choices[(index + (forward ? 1 : -1) + choices.length) % choices.length];
+    next.focus();
+    if (horizontal) next.click();
   }
 
   function prepareRound() {
     resetRound();
+    followingDeck.current = null;
+    setOrder(shufflePoems(poems).slice(0, deckSize));
     setScreen('ready');
   }
 
@@ -1134,7 +1306,6 @@ function App() {
     if (soundOn || bgmOn) enableAudio();
     recentKeys.current = [];
     peakKpm.current = 0;
-    setOrder(shufflePoems(poems).slice(0, deckSize));
     startedAt.current = performance.now();
     cardStartedAt.current = startedAt.current;
     halfStartedAt.current = startedAt.current;
@@ -1151,20 +1322,21 @@ function App() {
 
   // 結果 → 開始待ち → プレイは別々の打鍵で進める。キーリピートでは進めない。
   React.useLayoutEffect(() => {
-    if (screen !== 'ready' && screen !== 'result') return;
+    if (screen !== 'home' && screen !== 'settings' && screen !== 'ready' && screen !== 'result') return;
     function handleRoundShortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && screen !== 'home') {
         event.preventDefault();
         if (screen === 'result') prepareRound();
-        else setScreen('settings');
+        else setScreen(screen === 'settings' ? 'home' : 'settings');
         return;
       }
       if (event.key !== 'Enter' && event.key !== ' ') return;
       // 記録名の入力・変換や、フォーカス中のボタンの操作を優先する。
       if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return;
       event.preventDefault();
-      if (screen === 'result') prepareRound();
+      if (screen === 'home') setScreen('settings');
+      else if (screen === 'settings' || screen === 'result') prepareRound();
       else begin();
     }
     window.addEventListener('keydown', handleRoundShortcut);
@@ -1239,33 +1411,37 @@ function App() {
   useEffect(() => {
     if (!finished || endless) return;
     if (!resultRow.current) {
-      const date = Date.now();
       resultRow.current = {
-        id: window.crypto?.randomUUID?.() ?? date + '-' + Math.random().toString(36).slice(2),
-        date, name: '', completed: done, score, time: elapsed.current,
-        peakKpm: peakKpm.current, averageKpm: measured.kpm,
+        id: randomHex(16), token: randomHex(32), date: Date.now(), name: '名無し',
+        completed: done, score, time: elapsed.current,
+        peakKpm: Math.round(peakKpm.current), averageKpm: measured.kpm,
       };
     }
-    const row = { ...resultRow.current, name: name.trim().slice(0, 12) || '名無し' };
-    const rows = readRankings(recordKey);
-    const existing = rows.findIndex(item => item.id === row.id);
-    if (existing >= 0) rows[existing] = row;
-    else rows.push(row);
-    const next = topTen(rows, competition);
-    setRankings(next);
-    try {
-      localStorage.setItem(recordKey, JSON.stringify(next));
-      setRecordStatus(next.includes(row) ? 'ランキングに自動記録しました' : '今回はランキング圏外です');
-    } catch {
-      setRecordStatus('この端末にランキングを保存できませんでした');
-    }
-  }, [finished, endless, recordKey, competition, done, score, name, measured.kpm]);
+    const record = resultRow.current;
+    let active = true;
+    setSaveFailed(false);
+    setRecordStatus('サーバーに記録中…');
+    // 同じプレイには同じIDを使い、画面を離れても送信済みのリクエストは完了させる。
+    rankingRequest(new URL(rankingEndpoint, window.location.href), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...record, ...submission, competition, mode, limit: rankingLimit }),
+    }).then(rows => {
+      if (!active) return;
+      setRankings(rows);
+      setRecordStatus(rows.some(row => row.id === record.id) ? '共有ランキングに記録しました' : '今回はランキング圏外です');
+    }).catch(() => {
+      if (!active) return;
+      setSaveFailed(true);
+      setRecordStatus('サーバーへの記録を確認できませんでした。');
+    });
+    return () => { active = false; };
+  }, [finished, endless, rankingLimit, mode, competition, done, score, measured.kpm, submission]);
   const speedNow = playing ? performance.now() : 0;
   const recentCount = playing ? recentKeys.current.filter(time => time > speedNow - speedWindowMs).length : 0;
-  const speedKpm = windowKpm(recentCount, speedNow - startedAt.current);
+  const speedKpm = Math.round(windowKpm(recentCount, speedNow - startedAt.current));
   const timeBudget = extendTime ? Math.max(timeBonusCeiling, roundSeconds) : Math.max(1, roundSeconds);
   const resultId = finished ? resultRow.current?.id : undefined;
-  const placement = resultId ? rankings.findIndex(row => row.id === resultId) + 1 : 0;
+  const placement = resultId && rankings ? rankings.findIndex(row => row.id === resultId) + 1 : 0;
   const remainingCards = deckSize - (fixedTime ? done % deckSize : done);
   const objective = timeAttack ? cardTarget + '枚を打ち切るまでのタイムで競います。'
     : fixedTime ? fixedSeconds + '秒で打ち切った枚数を競います。百首で山札を入れ替えます。'
@@ -1296,7 +1472,8 @@ function App() {
       </div>
     </section>}
     {(screen === 'settings' || playing || finished) && <section className="game-wrap"><div className="game-head"><div><h2>{playing ? matchLabel : finished ? '今回の成績' : '遊びの設定'}</h2></div></div>
-      {!finished && <form id="settings" onSubmit={event => { event.preventDefault(); if (!playing) prepareRound(); }} className={'karuta-menu' + (playing ? ' compact' : '')} aria-label="遊びの設定">
+      {!finished && <form id="settings" onKeyDown={playing ? undefined : handleMenuKey} onSubmit={event => { event.preventDefault(); if (!playing) prepareRound(); }} className={'karuta-menu' + (playing ? ' compact' : '')} aria-label="遊びの設定">
+        {!playing && <p className="menu-key-hint"><kbd>↑ ↓</kbd> 項目を移動　<kbd>← →</kbd> 選択　<kbd>Enter / Space</kbd> 開始待ちへ　<kbd>Esc</kbd> トップへ</p>}
         {!playing && <fieldset className="competition-picker"><legend>競技を選ぶ</legend><div className="competition-tiles">
           {(Object.keys(competitions) as Competition[]).map(value => <label key={value} className="paper-choice">
             <input type="radio" name="competition" value={value} checked={competition === value} onChange={() => setCompetition(value)}/>
@@ -1382,17 +1559,19 @@ function App() {
             <div><dt>ヒントを見て完了</dt><dd>{hintedCompletions} 首</dd></div>
           </dl>}
           <dl className="typing-stats" aria-label="タイピング成績">
-            <div><dt>最高タイプ速度</dt><dd>{peakKpm.current} 正打/分</dd></div>
-            <div><dt>平均タイプ速度</dt><dd>{measured.kpm} 正打/分</dd></div>
+            <div><dt>最高タイプ速度</dt><dd>{Math.round(peakKpm.current)} 正打/分<small className="per-second">{(peakKpm.current / 60).toFixed(2)} 正打/秒</small></dd></div>
+            <div><dt>平均タイプ速度</dt><dd>{measured.kpm} 正打/分<small className="per-second">{measured.kps.toFixed(2)} 正打/秒</small></dd></div>
             <div><dt>ミス率</dt><dd>{measured.missRate}%</dd></div>
           </dl>{!endless && <>
-            <p role="status">{recordStatus}</p>
+            <p role="status">{recordStatus} {saveFailed && <button onClick={() => setSubmission(previous => ({ ...previous }))}>再送信</button>}</p>
             {placement > 0 && <div className="save-row">
-              <label>記録名 <input value={name} onChange={e => setName(e.target.value)} placeholder="名無し" maxLength={12}/></label>
+              <label>公開する名前 <input value={name} onChange={e => setName(e.target.value)} placeholder="名無し" maxLength={12}/></label>
+              <button disabled={(name.trim() || '名無し') === submission.name} onClick={() =>
+                setSubmission(previous => ({ name: name.trim() || '名無し', revision: previous.revision + 1 }))}>名前を反映</button>
             </div>}
           </>}<button className="restart" onClick={prepareRound} aria-keyshortcuts="Enter Escape Space">再挑戦の開始待ちへ（Enter / Esc / Space）</button></div>}
-        {finished && !endless && resultId && <section className="result-ranking" aria-labelledby="result-rank-title">
-          <h3 id="result-rank-title">現在のランキング <small>TOP 10</small></h3>
+        {finished && !endless && resultId && rankings && <section className="result-ranking" aria-labelledby="result-rank-title">
+          <h3 id="result-rank-title">共有ランキング <small>TOP 10</small></h3>
           <p className="result-rules">{matchLabel}{classic && '・開始' + seconds + '秒'} ／ {level.label}</p>
           <p className="result-place"><span>今回の順位</span>
             {placement > 0 ? <strong>{placement}<small>位</small></strong> : <strong className="outside-top">圏外</strong>}
@@ -1402,7 +1581,7 @@ function App() {
         <div className="board-stats"><div><span>ミス</span><b>{mistakes}</b></div>{playing && <div><span>ミス率</span><b>{measured.missRate}%</b></div>}{playing && streak > 0 && <div><span>ノーミス連続</span><b>{streak}<small> 枚</small></b></div>}<div className="board-tip">{endless ? <>100首で練習終了。<br/>ランキング対象外の練習モード。</> : objective}</div></div></div>}
       {screen === 'settings' && <div className="setup-start"><p>{objective}<br/>{level.help}<br/>{endless ? '採点なしで100首を練習できます。途中でやめるときはEsc。' : <>{mode === 'recall'
             ? `ヒントなしは${level.points}点、ヒントを見た札は${levels.split.points}点。ノーミスでそれぞれ20％加点。`
-            : `1枚で${level.points}点。ノーミスならさらに${level.points / 5}点。`}<br/>札ごとの入力速度でも加点（100正打/分で基本点の10％、最大25％）。<br/>{extendTime && `${timeRule}各句ノーミスなら、${level.kpmPerBonusSecond}正打/分ごとにさらに＋1秒（最大＋${maxSpeedSeconds}秒）。${bothHalves ? `上下ともノーミスならさらに＋${cleanBonus}秒。` : ''}連続ノーミスは2枚目から＋1秒ずつ、最大＋${maxStreakBonus}秒。延長は残り${timeBonusCeiling}秒まで。超過1秒につき${pointsPerExcessSecond}点。`}</>}</p><button className="start-inline" type="submit" form="settings">挑戦をはじめる <span>→</span></button></div>}
+            : `1枚で${level.points}点。ノーミスならさらに${level.points / 5}点。`}<br/>札ごとの入力速度でも加点（100正打/分で基本点の10％、最大25％）。<br/>{extendTime && `${timeRule}各句ノーミスなら、${level.kpmPerBonusSecond}正打/分ごとにさらに＋1秒（最大＋${maxSpeedSeconds}秒）。${bothHalves ? `上下ともノーミスならさらに＋${cleanBonus}秒。` : ''}連続ノーミスは2枚目から＋1秒ずつ、最大＋${maxStreakBonus}秒。延長は残り${timeBonusCeiling}秒まで。超過1秒につき${pointsPerExcessSecond}点。`}</>}{!endless && <><br/>成績は「名無し」で共有ランキングに自動登録されます。</>}</p><button className="start-inline" type="submit" form="settings">挑戦をはじめる <span>→</span></button></div>}
     </section>}
     {(screen === 'how' || screen === 'ranking') && <section className="lower-grid">{screen === 'how' ? <article id="how" className="how-card"><span className="section-label">HOW TO PLAY</span><h2>遊び方は、かんたん。</h2><div className="steps"><div><b>01</b><strong>スタート</strong><p>競技と出題方法を選んで<br/>挑戦をはじめよう。</p></div><div><b>02</b><strong>ローマ字入力</strong><p>表示された歌を<br/>そのまま打ち込む。</p></div><div><b>03</b><strong>記録に挑む</strong><p>同じ競技条件で<br/>枚数やタイムを競おう。</p></div></div></article> : <RankingScreen initialCompetition={competition} initialMode={mode} initialCards={cardTarget} initialSeconds={fixedSeconds}
         initialDuration={resultRow.current && classic ? String(seconds) : 'all'} />}</section>}
