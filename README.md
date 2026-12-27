@@ -13,5 +13,6 @@ npm run dev
 
 1. リポジトリの Settings → Pages → Build and deployment で **GitHub Actions** を選択。
 2. `main` に push すると `.github/workflows/deploy.yml` がビルドして公開します。
+ho
 
 ランキングはブラウザーの `localStorage` に保存されるため、記録はその端末内だけです。端末横断のランキングには API / DB が必要です。
