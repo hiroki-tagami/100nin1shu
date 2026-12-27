@@ -2,95 +2,1412 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
-type Poem = { no: number; poet: string; upper: string; lower: string; roman: string };
-// 初期プレイ用の代表歌。歌データを追加してもゲームロジックはそのまま使えます。
-const poems: Poem[] = [
-  { no: 1, poet: '天智天皇', upper: '秋の田の かりほの庵の 苫をあらみ', lower: 'わが衣手は 露にぬれつつ', roman: 'aki no ta no kariho no iho no toma wo arami waga koromode wa tsuyu ni nuretsutsu' },
-  { no: 2, poet: '持統天皇', upper: '春すぎて 夏来にけらし 白妙の', lower: '衣ほすてふ 天の香具山', roman: 'haru sugite natsu ki ni kerashi shirotae no koromo hosuchofu ama no kaguyama' },
-  { no: 3, poet: '柿本人麻呂', upper: 'あしびきの 山鳥の尾の しだり尾の', lower: 'ながながし夜を ひとりかも寝む', roman: 'ashibiki no yamadori no o no shidario no naganagashi yo wo hitori kamo nemu' },
-  { no: 4, poet: '山部赤人', upper: '田子の浦に うち出でて見れば 白妙の', lower: '富士の高嶺に 雪は降りつつ', roman: 'tago no ura ni uchi idete mireba shirotae no fuji no takane ni yuki wa furitsutsu' },
-  { no: 5, poet: '猿丸大夫', upper: '奥山に 紅葉踏みわけ 鳴く鹿の', lower: '声きく時ぞ 秋は悲しき', roman: 'okuyama ni momiji fumiwake naku shika no koe kiku toki zo aki wa kanashiki' },
-  { no: 9, poet: '小野小町', upper: '花の色は うつりにけりな いたづらに', lower: 'わが身世にふる ながめせしまに', roman: 'hana no iro wa utsurinikeri na itazura ni waga mi yo ni furu nagame seshi ma ni' },
-  { no: 17, poet: '在原業平朝臣', upper: 'ちはやぶる 神代もきかず 竜田川', lower: 'からくれなゐに 水くくるとは', roman: 'chihayaburu kamiyo mo kikazu tatsutagawa karakurenai ni mizu kukuru to wa' },
-  { no: 33, poet: '紀友則', upper: 'ひさかたの 光のどけき 春の日に', lower: 'しづ心なく 花の散るらむ', roman: 'hisakata no hikari nodokeki haru no hi ni shizugokoro naku hana no chiruran' },
-  { no: 40, poet: '平兼盛', upper: 'しのぶれど 色に出でにけり わが恋は', lower: 'ものや思ふと 人の問ふまで', roman: 'shinoburedo iro ni idenikeri waga koi wa mono ya omou to hito no tou made' },
-  { no: 77, poet: '崇徳院', upper: '瀬を早み 岩にせかるる 滝川の', lower: 'われても末に 逢はむとぞ思ふ', roman: 'se wo hayami iwa ni sekaruru takigawa no warete mo sue ni ahamu to zo omou' },
-];
+// 表示する本文と、スペースを含む入力用の読みは JSON で管理する。
+import poems from './poems.json';
+import ruby from './poem-ruby.json';
 
-type RecordRow = { name: string; score: number; completed: number; time: number; date: number };
+// 各かなの先頭の綴りをガイドに使い、同じかなに対応する別の綴りも受け付ける。
+const spelling = new Map<string, string[]>();
+function add(kana: string, ...keys: string[]) {
+  spelling.set(kana, [...(spelling.get(kana) ?? []), ...keys]);
+}
+for (const line of [
+  'あいうえお a i u e o', 'かきくけこ ka ki ku ke ko', 'がぎぐげご ga gi gu ge go',
+  'さしすせそ sa shi su se so', 'ざじずぜぞ za ji zu ze zo', 'たちつてと ta chi tsu te to',
+  'だぢづでど da di du de do', 'なにぬねの na ni nu ne no', 'はひふへほ ha hi fu he ho',
+  'ばびぶべぼ ba bi bu be bo', 'ぱぴぷぺぽ pa pi pu pe po', 'まみむめも ma mi mu me mo',
+  'やゆよ ya yu yo', 'らりるれろ ra ri ru re ro', 'わゐゑを wa wyi wye wo', 'ゔ vu', 'ー -',
+]) {
+  const [kana, ...keys] = line.split(' ');
+  Array.from(kana).forEach((letter, i) => add(letter, keys[i]));
+}
+for (const line of [
+  'ち ti', 'し si ci', 'つ tu', 'じ zi', 'ふ hu', 'か ca', 'く cu qu', 'こ co', 'せ ce',
+  'い yi', 'う wu whu', 'いぇ ye', 'うぃ wi', 'うぇ we', 'ふゅ hwyu',
+  "てぃ t'i", "でぃ d'i", "てゅ t'yu", "でゅ d'yu", "とぅ t'u", "どぅ d'u",
+  'しゃ sha', 'しゅ shu', 'しぇ she', 'しょ sho', 'ちゃ cha', 'ちゅ chu', 'ちぇ che', 'ちょ cho',
+  'じゃ ja', 'じゅ ju', 'じぇ je', 'じょ jo', 'ふぁ fa', 'ふぃ fi', 'ふぇ fe', 'ふぉ fo',
+  'つぁ tsa', 'つぃ tsi', 'つぇ tse', 'つぉ tso', 'くぁ qa', 'くぃ qi', 'くぇ qe', 'くぉ qo',
+  'っ xtu ltu xtsu ltsu', 'ん nn n\' xn',
+]) {
+  const [kana, ...keys] = line.split(' ');
+  add(kana, ...keys);
+}
+for (const [i, kana] of Array.from('ぁぃぅぇぉゃゅょゎゕゖ').entries()) {
+  const suffix = ['a','i','u','e','o','ya','yu','yo','wa','ka','ke'][i];
+  add(kana, 'x' + suffix, 'l' + suffix);
+}
+add('ぃ', 'xyi', 'lyi');
+add('ぇ', 'xye', 'lye');
+for (const line of [
+  'き ky', 'ぎ gy', 'し sy', 'じ zy jy', 'ち ty cy', 'ぢ dy', 'に ny', 'ひ hy',
+  'び by', 'ぴ py', 'み my', 'り ry', 'ふ fy', 'ゔ vy', 'て th', 'で dh', 'く qy',
+  'く kw qw', 'ぐ gw', 'す sw', 'ず zw', 'と tw', 'ど dw', 'う wh', 'ふ hw', 'ゔ v',
+]) {
+  const [base, ...prefixes] = line.split(' ');
+  for (const prefix of prefixes) {
+    const small = prefix.endsWith('y') || ['th', 'dh'].includes(prefix) ? 'ゃぃゅぇょ' : 'ぁぃぅぇぉ';
+    Array.from(small).forEach((kana, i) => {
+      const key = prefix + 'aiueo'[i];
+      if (!['vu', 'whu'].includes(key)) add(base + kana, key);
+    });
+  }
+}
+
+type GuidePart = { keys: string; kana: string };
+type Edge = { keys: string; end: number };
+
+// かな位置ごとに候補を持つ。歌全体の綴りの組み合わせを列挙する必要はない。
+function compileReading(reading: string) {
+  // JSON の空白は編集用の区切り。ガイドと判定は同じ連続した読みから作る。
+  const kana = reading.replace(/\s+/gu, '');
+  const edges: Edge[][] = Array.from({ length: kana.length + 1 }, () => []);
+  // ガイドとよみがなを同じ経路から生成し、別綴りでも位置を一致させる。
+  const guide: GuidePart[][] = Array.from({ length: kana.length + 1 }, () => []);
+  for (let i = kana.length - 1; i >= 0; i--) {
+    const choices = edges[i];
+    if (kana[i] === 'っ') {
+      for (const next of edges[i + 1]) {
+        // 次の綴りまで結び付けることで、例として「っか」に ksa は通らない。
+        if (/^[bcdfghjklmpqrstvwxyz]/.test(next.keys))
+          choices.push({ keys: next.keys[0] + next.keys, end: next.end });
+        if (next.keys.startsWith('ch')) choices.push({ keys: 't' + next.keys, end: next.end });
+      }
+    }
+    // 母音・ヤ行の前は n 単独で「ん」を確定させない。語末では従来の n も受理する。
+    if (kana[i] === 'ん' && !/^[あいうえおやゆよ]/.test(kana.slice(i + 1)))
+      choices.push({ keys: 'n', end: i + 1 });
+    for (const size of [2, 1]) {
+      const end = i + size;
+      if (end > kana.length) continue;
+      for (const keys of spelling.get(kana.slice(i, end)) ?? []) choices.push({ keys, end });
+    }
+    if (!choices.length) throw new Error('未登録の読み: ' + kana[i]);
+    const first = choices[0];
+    guide[i] = [{ keys: first.keys, kana: kana.slice(i, first.end) }, ...guide[first.end]];
+  }
+
+  // 現在の入力に合う経路を探す。共通の接頭辞は、次の打鍵で再び選び直せる。
+  return function match(input: string): GuidePart[] | null {
+    const failed = new Set<string>();
+    function visit(i: number, offset: number): GuidePart[] | null {
+      if (offset === input.length) return guide[i];
+      const state = i + ':' + offset;
+      if (failed.has(state)) return null;
+      const tail = input.slice(offset);
+      for (const { keys, end } of edges[i]) {
+        if (tail.startsWith(keys)) {
+          const rest = visit(end, offset + keys.length);
+          if (rest !== null) return [{ keys, kana: kana.slice(i, end) }, ...rest];
+        } else if (keys.startsWith(tail)) {
+          return [{ keys, kana: kana.slice(i, end) }, ...guide[end]];
+        }
+      }
+      failed.add(state);
+      return null;
+    }
+    return visit(0, 0);
+  };
+}
+
+type PoemUnit = { text: string; start: number; end: number };
+const readingsByText: Record<string, string[]> = ruby;
+const longestEntry = Math.max(...Object.keys(readingsByText).map(text => text.length));
+
+// 札の表記と JSON の読みを最後まで照合する。同じ漢字の読み分けや歴史的仮名遣いも扱う。
+function alignPoem(upper: string, lower: string, reading: string) {
+  const text = upper + '\n' + lower;
+  const kana = reading.replace(/\s+/gu, '');
+  const failed = new Set<string>();
+  function visit(i: number, offset: number): PoemUnit[] | null {
+    if (i === text.length) return offset === kana.length ? [] : null;
+    const state = i + ':' + offset;
+    if (failed.has(state)) return null;
+    for (let size = Math.min(longestEntry, text.length - i); size >= 1; size--) {
+      const label = text.slice(i, i + size);
+      const readings = readingsByText[label] ?? [];
+      const literal = /^[ぁ-ゖー]$/u.test(label) ? [label] : [];
+      const options = /^\s$/u.test(label) ? [''] : [...literal, ...readings];
+      for (const candidate of options) {
+        if (!kana.startsWith(candidate, offset)) continue;
+        const end = offset + candidate.length;
+        const tail = visit(i + size, end);
+        if (tail) return [{ text: label, start: offset, end }, ...tail];
+      }
+    }
+    failed.add(state);
+    return null;
+  }
+  const units = visit(0, 0);
+  if (!units) return null;
+  const split = units.findIndex(unit => unit.text === '\n');
+  return [units.slice(0, split), units.slice(split + 1)];
+}
+
+// 「ち」は chi でも ti でも、最後の i が入った時点で一文字ぶん進める。
+function completedKana(parts: GuidePart[], typedLength: number) {
+  let count = 0;
+  for (const part of parts) {
+    if (typedLength < part.keys.length) break;
+    typedLength -= part.keys.length;
+    count += part.kana.length;
+  }
+  return count;
+}
+
+function PoemLine({ units, position, reading }: { units: PoemUnit[]; position: number; reading: string }) {
+  return <>{units.map(({ text, start, end }, i) => {
+    if (start === end) return text;
+    const current = start <= position && position < end;
+    const style = current ? 'verse-current' : end <= position ? 'verse-done' : undefined;
+    // 本文と同じかな範囲からルビを取るので、別のローマ字綴りでも位置がずれない。
+    return <ruby key={i} className={style} aria-current={current ? 'step' : undefined}>
+      {text}<rt>{reading.slice(start, end)}</rt>
+    </ruby>;
+  })}</>;
+}
+
+type RecordRow = {
+  id?: string; name: string; score: number; completed: number; time: number; date: number;
+  // 速度を保存する前のランキングには、この2項目がない。
+  peakKpm?: number; averageKpm?: number;
+};
 const storeKey = 'uta-typing-ranking-v1';
+// 打鍵のたびに短く減衰する音を作る。音源ファイルの読み込みは不要。
+function playKeySound(context: AudioContext, miss: boolean) {
+  if (context.state !== 'running') return;
+  const start = context.currentTime;
+  const length = miss ? 0.14 : 0.027;
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = miss ? 'square' : 'triangle';
+  oscillator.frequency.setValueAtTime(miss ? 275 : 980, start);
+  // ミスは二段に下がる短いブザー。正打の軽いクリックと聞き分けられるようにする。
+  if (miss) oscillator.frequency.setValueAtTime(185, start + 0.065);
+  oscillator.frequency.exponentialRampToValueAtTime(miss ? 105 : 310, start + length);
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(miss ? 0.038 : 0.055, start + 0.002);
+  if (miss) gain.gain.setValueAtTime(0.032, start + 0.085);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.onended = () => {
+    oscillator.disconnect();
+    gain.disconnect();
+  };
+  oscillator.start(start);
+  oscillator.stop(start + length);
+}
+
+// 時間延長の合図。短い立ち上がりと長めの余韻で、打鍵音と区別する。
+function playTimeBonusSound(context: AudioContext) {
+  if (context.state !== 'running') return;
+  const start = context.currentTime;
+  const tone = context.createOscillator();
+  const gain = context.createGain();
+  tone.type = 'sine';
+  tone.frequency.setValueAtTime(880, start);
+  tone.frequency.setValueAtTime(1320, start + 0.075);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.10, start + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.48);
+  tone.connect(gain);
+  gain.connect(context.destination);
+  tone.onended = () => { tone.disconnect(); gain.disconnect(); };
+  tone.start(start);
+  tone.stop(start + 0.5);
+}
+
+function formatElapsed(seconds: number) {
+  const whole = Math.floor(seconds);
+  return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
+}
+
+// このゲーム用の8小節。1ステップは8分音符で、空欄は余韻を残す休符。
+function startKotoLoop(context: AudioContext) {
+  const phrases = [
+    [69, 0, 76, 0, 0, 71, 74, 0], [0, 69, 0, 64, 66, 0, 0, 0],
+    [71, 74, 0, 0, 78, 0, 76, 0], [0, 0, 69, 0, 71, 66, 0, 0],
+    [74, 0, 0, 69, 0, 76, 78, 0], [0, 71, 74, 0, 0, 66, 0, 0],
+    [69, 0, 76, 78, 0, 0, 74, 0], [71, 0, 0, 66, 0, 64, 0, 0],
+  ];
+  const bass = [50, 54, 55, 52, 50, 55, 54, 52];
+  const bus = context.createGain();
+  bus.gain.value = 0.19;
+  bus.connect(context.destination);
+  const stepTime = 60 / 88 / 2;
+  let step = 0;
+  let nextTime = context.currentTime + 0.05;
+
+  function pluck(note: number, at: number, strength: number) {
+    const hz = 440 * 2 ** ((note - 69) / 12);
+    // 基音を長めに、上の倍音を短く減衰させて撥弦の響きを作る。
+    for (const [ratio, level, decay] of [[1, 1, 1.1], [2, 0.38, 0.44], [3, 0.2, 0.23]]) {
+      const tone = context.createOscillator();
+      const envelope = context.createGain();
+      tone.frequency.value = hz * ratio;
+      envelope.gain.setValueAtTime(0.00001, at);
+      envelope.gain.linearRampToValueAtTime(strength * level, at + 0.009);
+      envelope.gain.exponentialRampToValueAtTime(0.00001, at + decay);
+      tone.connect(envelope);
+      envelope.connect(bus);
+      tone.onended = () => { tone.disconnect(); envelope.disconnect(); };
+      tone.start(at);
+      tone.stop(at + decay + 0.01);
+    }
+  }
+  function schedule() {
+    const now = context.currentTime;
+    if (context.state !== 'running') return;
+    // タブ復帰時に過ぎた音をまとめて再生しない。
+    if (nextTime < now) nextTime = now + 0.02;
+    while (nextTime < now + 0.15) {
+      const bar = Math.floor(step / 8);
+      const beat = step % 8;
+      if (beat === 0) pluck(bass[bar], nextTime, 0.07);
+      const note = phrases[bar][beat];
+      if (note) pluck(note, nextTime, 0.12);
+      nextTime += stepTime;
+      step = (step + 1) % 64;
+    }
+  }
+  schedule();
+  const timer = window.setInterval(schedule, 60);
+  return () => {
+    window.clearInterval(timer);
+    bus.gain.setTargetAtTime(0, context.currentTime, 0.009);
+    window.setTimeout(() => bus.disconnect(), 70);
+  };
+}
+
+// 入力位置を左から約 2 割に固定し、打った文字数のぶんだけ行を左へ送る。
+const laneStyle = `
+  .karuta-menu .competition-picker { margin-bottom:15px; }
+  .ranking-card .rank-row { height:auto; min-height:48px; row-gap:2px; padding-block:6px; }
+  .result-ranking { min-width:0; border:1px solid #827653; border-radius:4px; padding:12px 16px; background:#20302a; }
+  .result-ranking h3 { margin:0; font:650 clamp(19px,2.2vw,27px)/1.3 serif; color:#f3e6c7; }
+  .result-ranking h3 small { font:650 12px sans-serif; color:#d8c085; white-space:nowrap; }
+  .result-rules { margin:3px 0; color:#c3cebd; font-size:12px; }
+  .result-place { display:flex; align-items:baseline; gap:12px; margin:4px 0; }
+  .result-place span { color:#eee4c9; font-size:14px; }
+  .result-place strong { font:700 clamp(34px,5vw,54px)/1.15 serif; color:#f6d88a; }
+  .result-place small,.result-place .outside-top { font-size:22px; }
+  .result-ranking .rank-list { position:relative; overflow:auto; max-height:clamp(140px,33vh,340px); min-height:0; margin-top:8px; }
+  .result-ranking .rank-row { height:auto; min-height:47px; padding:6px; gap:3px 8px; font-size:14px; }
+  .result-ranking .rank-row strong { overflow-wrap:anywhere; min-width:0; }
+  .result-ranking .rank-num,.result-ranking .rank-detail { font-size:12px; }
+  .result-ranking .rank-row>b { font-size:16px; }
+  .rank-current { background:#40503a; box-shadow:inset 3px 0 #f4d584; }
+  .rank-you { display:inline-block; margin-left:.5em; font:600 11px/1.4 sans-serif; color:#ffe5a5; }
+  @media (min-width:760px) {
+    .ranked-result { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); align-items:center; gap:10px 18px; }
+    .ranked-result > .board-top,.ranked-result > .board-stats { grid-column:1 / -1; }
+  }
+  @media (max-width:759px) { .ranked-result .result-panel { padding:14px 0; } }
+  .rank-speeds { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:3px 16px; margin:0; font-size:12px; }
+  .rank-speeds div { display:flex; align-items:baseline; gap:5px; }
+  .rank-speeds dt { color:#a8b8ae; }
+  .rank-speeds dd { margin:0; color:#e2dfcf; font-variant-numeric:tabular-nums; }
+  .rank-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:12px; margin:16px 0; }
+  .rank-filters label { display:grid; gap:5px; color:#ebd9b3; font:600 13px/1.5 serif; }
+  .rank-filters select,.rank-filters input { min-width:0; width:100%; border:1px solid #aa9168; border-radius:4px;
+    background:#f6eed9; color:#29382c; padding:8px; font:500 14px/1.4 sans-serif; }
+  .rank-filters :focus-visible { outline:3px solid #edc67c; outline-offset:2px; }
+  .match-hud { display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); gap:4px; margin:0 0 6px; }
+  .match-hud > div { position:relative; min-width:0; padding:4px 8px 7px; border:1px solid #526a59;
+    background:linear-gradient(115deg,#2a4135,#192923); border-radius:3px; }
+  .match-hud dt { color:#d7dfce; font:600 11px/1.25 serif; }
+  .match-hud dd { margin:1px 0 0; color:#fff2cb; font:650 clamp(17px,1.7vw,22px)/1.1 system-ui,sans-serif;
+    font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .match-hud small { margin-left:.25em; color:#c8d2bd; font:500 10px sans-serif; }
+  .match-hud .hud-time { border-color:#baa16b; background:#3a3528; }
+  .hud-track { position:absolute; bottom:0; left:0; right:0; height:3px; background:#344c3d; }
+  .hud-track i { display:block; height:100%; background:#d8b469; }
+  .hud-speed .hud-track i { background:#8bc5b1; }
+  .hud-time.near-end { border-color:#dd8c71; }
+  .hud-time.near-end .hud-track i { background:#f0a185; }
+  @media (max-width:620px) { .match-hud { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .match-hud > div { padding:3px 5px 6px; } }
+  @media (prefers-reduced-motion:no-preference) { .hud-track i { transition:width .18s linear; } }
+  .ready-stage { flex:1; width:100%; display:grid; place-items:center; padding:20px 0; }
+  .ready-slip { display:grid; grid-template-columns:minmax(105px,1fr) minmax(0,2.5fr); width:min(100%,660px);
+    border:5px double #a78d61; background:#f1e8cd; color:#263c32; box-shadow:5px 6px 0 #283f33,0 16px 38px #080f0e66; }
+  .ready-landscape { display:grid; place-items:center; border-right:2px solid #b6a073;
+    background:radial-gradient(circle at 76% 21%,#e4b788 0 9%,transparent 9.5%),
+      linear-gradient(153deg,transparent 56%,#5b776b 56.5% 70%,transparent 70.5%),
+      linear-gradient(34deg,#2a504b 29%,#9bafa0 29.5% 48%,#dfd7b9 48.5%); }
+  .ready-landscape span { color:#ffecca; background:#944636; border:3px double #f0cfaa; padding:.18em; font:500 clamp(36px,6vw,60px)/1 serif; }
+  .ready-message { padding:clamp(16px,4vw,40px); }
+  .ready-message h1 { color:#263c32; margin:.3em 0; font:650 clamp(25px,4vw,43px)/1.3 serif; }
+  .ready-message p { margin:0; color:#425748; font:500 14px/1.6 serif; }
+  .ready-launch,.ready-back { cursor:pointer; }
+  .ready-launch { display:block; margin-top:18px; padding:10px 14px; border:1px solid #475b4a; border-radius:4px; background:#314e40; color:#f6ecd1; }
+  .ready-launch kbd { font-weight:700; }
+  .ready-back { display:block; margin-top:10px; padding:4px 0; border:0; background:none; color:#4e584a; }
+  @media (max-width:480px) { .ready-slip { grid-template-columns:55px 1fr; } .ready-landscape span { font-size:28px; } }
+  .shell[class*="screen-"] { min-height:100svh; display:flex; flex-direction:column; outline:0; }
+  .shell > footer { margin-top:auto; gap:1rem; padding:12px 0; }
+  .shell > footer > span:last-child { display:block; margin-left:auto; }
+  .shell button.brand,.shell nav button,.shell .text-link,.shell footer button { background:none; border:0; color:inherit; cursor:pointer; }
+  .shell button.brand { padding:0; text-align:left; }
+  .shell .topbar nav button,.shell footer button { padding:7px 3px; font:inherit; font-size:clamp(11px,1.5vw,14px); }
+  .shell nav button[aria-current=page] { color:#eed9a7; box-shadow:inset 0 -2px #c2a36e; }
+  .shell .lower-grid { width:100%; max-width:850px; grid-template-columns:minmax(0,1fr); margin:auto; padding:24px 0; }
+  .shell .game-wrap { width:100%; margin:auto; padding:18px 0; }
+  .shell .hero { flex:1; min-height:0; }
+  .setup-start { display:flex; gap:1rem; align-items:center; justify-content:space-between; }
+  .setup-start p { margin:0; color:#c2c9be; font-size:13px; line-height:1.7; }
+  .setup-start button { flex:none; margin:0; }
+  @media (max-width:650px) {
+    .setup-start { display:grid; }
+    .shell .hero { justify-content:center; padding:16px 0; }
+    .shell .hero-art { flex:none; height:clamp(175px,32svh,280px); }
+    .shell .topbar nav { gap:6px; }
+    .shell .game-head { flex-direction:row; align-items:center; flex-wrap:wrap; }
+  }
+  @media (max-height:820px) {
+    .screen-play .topbar,.screen-result .topbar { height:52px; }
+    .screen-play .game-wrap,.screen-result .game-wrap { padding:8px 0; }
+    .screen-play .game-head,.screen-play .karuta-menu.compact { margin-bottom:8px; }
+    .screen-play .play-board .poem-card { margin:10px auto 6px; padding-top:10px; }
+  }
+  @media (max-width: 620px) { .topbar nav { gap: 5px; } }
+  .play-board .poem-card { width:100%; max-width:840px; margin:26px auto 14px;
+    padding:clamp(15px, 2.2vw, 28px) clamp(12px, 3vw, 42px) 36px; }
+  .poet-card { display:grid; justify-items:center; gap:6px; margin:0 auto 12px; text-align:center; }
+  .poet-card img,.poet-card .card-unavailable {
+    width:clamp(108px, 18vh, 144px); height:auto; aspect-ratio:87 / 120; }
+  .poet-card img { display:block; object-fit:contain; background:#d4cbb6; }
+  .poet-card figcaption { display:grid; justify-items:center; gap:1px; }
+  .poet-card .image-credit { position:absolute; bottom:8px; right:22px;
+    font:400 10px/1.5 sans-serif; color:#526055; text-underline-offset:2px; }
+  .poet-card strong { font:600 18px/1.5 serif; }
+  .poet-card small,.poet-card a { color:#47574a; font-size:11px; }
+  .card-unavailable { display:grid; place-items:center; width:87px; height:120px; background:#d4cbb6; }
+  .recall-input { display:flex; justify-content:center; align-items:center; gap:.5em;
+    margin:22px 0 14px; min-height:78px; padding:8px; background:#f5f1e6;
+    color:#29332d; font:600 clamp(22px,4vw,36px)/1.5 monospace; }
+  .recall-input span { overflow:hidden; white-space:nowrap; text-align:end; }
+  .recall-miss { box-shadow:inset 0 0 0 2px #ac3731; }
+  .recall-miss strong { color:#982923; font-size:14px; }
+  .karuta-menu { margin:0 0 20px; padding:clamp(16px,3vw,30px); border:4px double #947c54;
+    background:repeating-linear-gradient(0deg,#ffffff03 0 1px,transparent 1px 4px),#233631;
+    box-shadow:inset 0 0 22px #0b1619aa,0 12px 24px #0002; scroll-margin-top:12px; }
+  .karuta-menu fieldset { border:0; margin:0; padding:0; min-width:0; }
+  .karuta-menu legend,.sound-options h3 { margin:0 0 10px; padding:0; color:#eadab8;
+    font:600 15px/1.5 'Shippori Mincho',serif; letter-spacing:.1em; }
+  .course-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(6px,1.4vw,15px); }
+  .paper-choice { position:relative; cursor:pointer; min-width:0; }
+  .paper-choice input { position:absolute; inline-size:1px; block-size:1px; opacity:0; }
+  .course-card { display:grid; grid-template-rows:52px auto auto; justify-items:center;
+    gap:3px; padding:5px 5px 11px; position:relative; border:4px solid #637e70;
+    background:linear-gradient(110deg,#efe2be,#fff5db 55%,#e9d8b6); color:#29362e;
+    box-shadow:0 3px 0 #0d211c,0 4px 8px #10191666; text-align:center;
+    transition:transform .14s ease,box-shadow .14s ease; }
+  .course-card small { font-size:11px; letter-spacing:.18em; }
+  .course-card strong { font:700 clamp(14px,1.8vw,20px)/1.35 'Shippori Mincho',serif; }
+  .card-picture { display:block; width:100%; height:100%; border-bottom:1px solid #b39a6e; }
+  .picture-upper { background:radial-gradient(circle at 67% 36%,#d49b65 0 12px,transparent 13px),
+    linear-gradient(154deg,transparent 56%,#617e74 57% 71%,transparent 72%),linear-gradient(23deg,#254e4b 33%,#9fafa0 34% 54%,#e2ddbe 55%); }
+  .picture-lower { background:repeating-radial-gradient(ellipse at 50% 110%,#375e69 0 6px,#c2d1c2 7px 8px,#517e83 9px 12px);
+    background-size:38px 23px; background-color:#719396; }
+  .picture-split { background:linear-gradient(18deg,transparent 39%,#533c33 40% 42%,transparent 43%),
+    radial-gradient(circle at 30% 60%,#c56a62 0 7px,transparent 8px),radial-gradient(circle at 48% 47%,#d58b7a 0 9px,transparent 10px),
+    radial-gradient(circle at 64% 36%,#ae5148 0 6px,transparent 7px),#e5d1ac; }
+  .picture-full { background:radial-gradient(ellipse at 72% 85%,#293f42 0 27%,transparent 28%),
+    radial-gradient(ellipse at 32% 105%,#69877d 0 48%,transparent 49%),radial-gradient(circle at 60% 30%,#fbdaa2 0 9px,transparent 10px),#91a9a0; }
+  .picture-recall { background:radial-gradient(circle at 66% 32%,#263448 0 11px,transparent 12px),
+    radial-gradient(circle at 61% 38%,#ead2a2 0 14px,transparent 15px),
+    linear-gradient(166deg,transparent 65%,#454457 66% 78%,#222d38 79%),#263448; }
+  .paper-choice input:checked + .course-card { border-color:#a94732; box-shadow:0 0 0 2px #ead29a,0 5px 10px #1116; }
+  .paper-choice input:checked + .course-card::after { content:'✓'; position:absolute; right:5px; top:5px;
+    border:1px solid #f5dfbc; background:#923a29; color:white; font:bold 13px/20px sans-serif; width:20px; }
+  .menu-controls { display:flex; justify-content:space-between; flex-wrap:wrap; gap:18px; margin-top:22px; }
+  .time-options,.sound-buttons { display:flex; gap:7px; flex-wrap:wrap; }
+  .time-token,.sound-buttons button { display:inline-flex; align-items:center; justify-content:center;
+    min-height:38px; gap:6px; padding:6px 12px; border:1px solid #a89b75; border-radius:18px;
+    font:600 14px/1.3 'Shippori Mincho',serif; }
+  .time-token { background:#e7dec6; color:#253c34; }
+  .paper-choice input:checked + .time-token { background:#96442f; color:#fff2db; box-shadow:inset 0 0 0 2px #bf8063; }
+  .sound-buttons button { background:#20302d; color:#c9d0c5; cursor:pointer; }
+  .sound-buttons button[aria-pressed=true] { background:#475f51; color:#fff1ce; }
+  .sound-buttons small { font:600 10px/1 sans-serif; }
+  .paper-choice input:focus-visible + span,.sound-buttons button:focus-visible { outline:3px solid #ffdc88; outline-offset:4px; }
+  .clock-row { display:flex; gap:14px; flex-wrap:wrap; }
+  .karuta-menu.compact { padding:12px 20px; }
+  .compact .sound-options { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+  .compact .sound-options h3 { margin:0; }
+  @media (hover:hover) and (prefers-reduced-motion:no-preference) { .paper-choice:hover .course-card { transform:translateY(-3px); } }
+  @media (max-width:710px) { .course-row { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .course-card { grid-template-rows:38px auto auto; } }
+  @media (max-width:420px) { .course-row { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  .half-label { color:#555b49; font-size:12px; letter-spacing:.12em; }
+  .poem-card .active-verse { margin:5px 0 8px; font-size:clamp(19px, 2.5vw, 30px); }
+  .milestone-slot { position:absolute; top:32px; left:0; right:0; z-index:2;
+    text-align:center; pointer-events:none; }
+  .milestone { display:inline-flex; max-width:100%; flex-wrap:wrap; justify-content:center; align-items:baseline; gap:.6em; border-radius:4px;
+    background:#2b453b; color:white; padding:5px 14px; font-size:14px;
+    box-shadow:0 2px 8px #0003; animation:rise-reward 1.6s ease-out both; }
+  .milestone b { font-size:20px; color:#ffe1a2; }
+  @keyframes rise-reward {
+    0% { opacity:0; transform:translateY(7px); }
+    12%,78% { opacity:1; transform:translateY(0); }
+    100% { opacity:0; transform:translateY(-10px); }
+  }
+  @media (prefers-reduced-motion:reduce) { .milestone { animation:none; } }
+  .verse-done { color: #405e51; background: #c8d4c5; }
+  .verse-current { color: #643811; background: #f4d9a2; }
+  .active-verse ruby { ruby-position:under; }
+  .active-verse rt,.verse-reading { font:500 clamp(11px,1.5vw,15px)/1.4 sans-serif; letter-spacing:.02em; }
+  .verse-reading { display:block; margin-top:2px; }
+  .reading-lane {
+    position: relative; overflow: hidden; margin: 22px 0 14px;
+    border-block: 1px solid #a6a794; background: #f5f1e6; text-align: left;
+    font: 600 clamp(28px, 5vw, 48px)/1.65 ui-monospace, Menlo, Consolas, monospace;
+    letter-spacing: 0; white-space: nowrap; user-select: none;
+  }
+  .reading-lane.has-miss { box-shadow: inset 0 0 0 2px #ac3731; }
+  .has-miss .lane-next { background: #a5302e; color: white; }
+  .miss-badge { position:absolute; z-index:1; right:82%; top:.4em; margin-right:3px;
+    padding:3px 5px; background:#982923; color:white; font:700 12px/1.3 sans-serif; }
+  .typing-stats { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 26px;
+    margin:12px auto; font-variant-numeric:tabular-nums; }
+  .typing-stats dt { color:#bac6bc; font-size:12px; }
+  .typing-stats dd { color:#f0d8a3; margin:3px 0 0; font-size:18px; }
+  .lane-enter { margin-left: 18%; animation: arrive-from-right 650ms ease-out both; }
+  .lane-strip { width: max-content; transition: transform 90ms ease-out; }
+  .lane-strip .glyph { display: inline-block; width: 1ch; text-align: center; }
+  .lane-past { color: #989489; }
+  .lane-next { color: #643811; background: #f4d9a2; }
+  .lane-ahead { color: #29332d; }
+  @keyframes arrive-from-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
+  @media (prefers-reduced-motion: reduce) {
+    .lane-enter { animation: none; }
+    .lane-strip { transition: none; }
+  }
+  .screen-play .game-wrap { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 8px; padding:6px 0; }
+  .screen-play .game-head,.screen-play .karuta-menu.compact { margin:0; }
+  .screen-play .game-head h2 { margin:0; font-size:clamp(15px,2vw,21px); }
+  .screen-play .karuta-menu.compact { padding:3px 6px; border:1px solid #526456; box-shadow:none; }
+  .screen-play .compact .sound-options h3 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .screen-play .compact .sound-buttons { gap:4px; }
+  .screen-play .compact .sound-buttons button { padding:3px 7px; font-size:11px; }
+  .screen-play .match-hud,.screen-play .play-board { grid-column:1 / -1; }
+  .screen-play .play-board { min-height:0; padding:8px clamp(8px,1.5vw,18px); }
+  .screen-play .play-board .poem-card { margin:8px auto; }
+  .screen-play .board-stats { margin-top:6px; padding-top:5px; gap:14px; }
+  .screen-play .board-stats b { font:600 clamp(17px,1.7vw,22px)/1.1 system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+  .screen-play .board-tip { display:none; }
+  .screen-play .reading-lane,.screen-play .recall-input { margin:10px 0 6px; }
+  @media (max-height:820px) and (min-width:650px) {
+    .screen-play .play-board .poem-card { padding:12px 18px 23px; }
+  }
+  @media (max-width:700px) { .screen-play .game-wrap { grid-template-columns:1fr; }
+    .screen-play .karuta-menu.compact { justify-self:start; } }
+  @media (max-width:649px) and (max-height:760px) {
+    .screen-play .poet-card { gap:2px; margin:0 auto 3px; }
+    .screen-play .poet-card strong { font-size:14px; }
+    .screen-play .poem-card { padding-bottom:22px; }
+  }
+  @media (max-height:720px) {
+    .screen-play .topbar { height:42px; }
+    .screen-play .reading-lane,.screen-play .recall-input { font-size:clamp(24px,4vw,36px); line-height:1.4; min-height:0; }
+    .screen-play .poem-card .active-verse { margin:3px 0; }
+    .screen-play footer { padding:4px 0; }
+  }
+  .competition-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .competition-tiles .competition-tile { grid-template-rows:auto; grid-template-columns:auto minmax(0,1fr);
+    align-items:center; padding:5px 8px; gap:8px; min-height:55px; }
+  .competition-tile strong { font-size:clamp(12px,1.5vw,17px); text-wrap:balance; }
+  .contest-art { position:relative; display:grid; place-items:center; width:52px; height:38px; overflow:hidden;
+    border-radius:2px; background:#37564b; }
+  .art-hundred { background:linear-gradient(145deg,#aac1a7,#447360); }
+  .art-hundred i { width:19px; height:26px; border:2px solid #405b47; box-shadow:2px 2px #c3b38c,4px 4px #3c5c4c;
+    transform:rotate(-12deg); background:radial-gradient(circle at 35% 30%,#a64939 0 3px,transparent 4px),
+      linear-gradient(145deg,transparent 57%,#638a77 58% 75%,#396251 76%),#f6e5bb; }
+  .art-target { background:linear-gradient(135deg,#884f3e,#c08056); }
+  .art-target i { width:36px; height:30px; border-radius:50% 50% 0 0; clip-path:polygon(0 30%,12% 10%,33% 1%,67% 1%,88% 10%,100% 30%,50% 100%);
+    background:repeating-conic-gradient(from -50deg at 50% 100%,#f7d999 0 14deg,#a26838 15deg 17deg); }
+  .art-fixed { background:linear-gradient(140deg,#273747,#576a77); }
+  .art-fixed i { position:relative; width:22px; height:30px; border-block:3px solid #ddbd83; }
+  .art-fixed i::before { content:''; position:absolute; inset:0 2px;
+    clip-path:polygon(0 0,100% 0,58% 50%,100% 100%,0 100%,42% 50%);
+    background:linear-gradient(#e7edd9 20%,#d4ae67 21% 43%,#efe1bd 44% 77%,#d4ae67 78%); }
+  .screen-play .karuta-menu.compact { position:relative; justify-self:end; border:0; padding:0; background:none; z-index:3; }
+  .gear-toggle { display:grid; place-items:center; width:38px; height:36px; border:1px solid #9b8860; border-radius:6px;
+    background:#294336; color:#f1e1bc; font:23px/1 sans-serif; cursor:pointer; }
+  .gear-toggle[aria-expanded=true] { background:#70553b; }
+  .gear-toggle:focus-visible { outline:3px solid #edc67c; outline-offset:2px; }
+  .compact #round-audio { position:absolute; top:calc(100% + 4px); right:0; width:max-content; max-width:80vw;
+    padding:10px; border:1px solid #a58b60; background:#20352b; box-shadow:0 5px 16px #0007; }
+  @media (max-width:700px) { .screen-play .game-wrap { grid-template-columns:minmax(0,1fr) auto; } }
+  @media (max-width:620px) { .competition-tiles .competition-tile { grid-template-columns:1fr; align-content:start; }
+    .contest-art { width:100%; height:32px; } }
+
+`;
+
+function ReadingLane({ parts, typed, showMiss }: { parts: GuidePart[]; typed: string; showMiss: boolean }) {
+  const keys = parts.map(part => part.keys).join('');
+  return <div className={showMiss ? 'reading-lane has-miss' : 'reading-lane'} role="group" aria-label={keys}>
+    {showMiss && <span className="miss-badge">ミス</span>}
+    <div className="lane-enter" aria-hidden="true">
+      <div className="lane-strip" style={{ transform: `translateX(-${typed.length}ch)` }}>
+        {Array.from(keys, (key, i) => {
+          const state = i < typed.length ? 'past' : i === typed.length ? 'next' : 'ahead';
+          return <span key={i} className={'glyph lane-' + state}>{key}</span>;
+        })}
+      </div>
+    </div>
+  </div>;
+}
+
+// Fisher–Yates で山札を一度だけ作り、各問では先頭から順番に消費する。
+function shufflePoems(source: typeof poems) {
+  const deck = [...source];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+// Commons の個別ファイルでパブリックドメイン表示を確認した読み札のみを使用する。
+// 歌を追加しても未知の画像を番号から推測して読み込まない。
+const verifiedCardNumbers = new Set([
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+  13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+  25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
+  37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
+  49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
+  61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72,
+  73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,
+  85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96,
+  97, 98, 99, 100,
+]);
+
+function PoetCard({ poem }: { poem: (typeof poems)[number] }) {
+  const [failed, setFailed] = useState(false);
+  const verified = verifiedCardNumbers.has(poem.no);
+  const number = String(poem.no).padStart(3, '0');
+  const file = 'Hyakuninisshu_' + number + '.jpg';
+  const commons = 'https://commons.wikimedia.org/wiki/';
+  const source = commons + 'File:' + file;
+  return <figure className="poet-card">
+    {verified && <a href={source} target="_blank" rel="noreferrer"
+       aria-label={poem.poet + 'の読み札と権利情報を開く'}>
+      {failed ? <span className="card-unavailable">読み札を見る ↗</span> :
+        <img src={commons + 'Special:FilePath/' + file} alt={poem.poet + 'の読み札'}
+             width="87" height="120" decoding="async" onError={() => setFailed(true)} />}
+    </a>}
+    <figcaption>
+      <strong>{poem.poet}</strong>
+      <small>第 {number} 首</small>
+      {verified && <a className="image-credit" href={source} target="_blank" rel="noreferrer">
+        Wikimedia Commons · パブリックドメイン ↗
+      </a>}
+    </figcaption>
+  </figure>;
+}
+
+function typingMetrics(correct: number, misses: number, seconds: number) {
+  const attempts = correct + misses;
+  return {
+    missRate: attempts ? (100 * misses / attempts).toFixed(1) : '0.0',
+    kpm: seconds > 0 ? Math.round(correct * 60 / seconds) : 0,
+  };
+}
+
+const speedWindowMs = 5000;
+function windowKpm(count: number, runMs: number) {
+  // 開始から5秒に満たない間は実際にプレイした時間を使う。
+  const windowMs = Math.min(speedWindowMs, runMs);
+  return windowMs > 0 ? Math.round(count * 60000 / windowMs) : 0;
+}
+
+// 上下の境界は本文と読みの対応から求める。JSON の空白が単語単位でも扱える。
+function upperLength(poem: (typeof poems)[number], lines: PoemUnit[][] | null) {
+  if (lines?.[1]?.length) return lines[1][0].start;
+  const phrases = poem.reading.trim().split(/\s+/u);
+  if (phrases.length === 5) return phrases.slice(0, 3).join('').length;
+  return null;
+}
+
+// 速度や打鍵数によらず、札を最後まで詠めば基本点。速度加点とノーミス加点は、この基本点を基準にする。
+const levels = {
+  upper: { label: '初級・上の句のみ', points: 100, kpmPerBonusSecond: 60, help: '上の句をガイドに沿って打とう。' },
+  lower: { label: '初級・下の句のみ', points: 100, kpmPerBonusSecond: 60, help: '下の句をガイドに沿って打とう。' },
+  full: { label: '中級・一首表示', points: 220, kpmPerBonusSecond: 80, help: '上下の句を一緒に見ながら、上の句から続けて打とう。' },
+  split: { label: '上級・分割（上→下）', points: 280, kpmPerBonusSecond: 100, help: '上の句を打つと、札が下の句に切り替わります。' },
+  recall: { label: '超級・下の句を暗唱', points: 360, kpmPerBonusSecond: 120, help: '上の句を打つと札の本文が消えます。下の句を思い出せないときはEnterで読みとローマ字を確認できます。' },
+};
+type VerseMode = keyof typeof levels;
+const firstMode: VerseMode = 'upper';
+const cardChoices: readonly number[] = [10, 25, 50, 75, 100];
+const timeChoices: readonly number[] = [30, 60, 150, 300, 600];
+const classicDurations = [30, 60, 90] as const;
+const competitions = { hundred: '100首モード', target: '枚数指定タイムアタック', fixed: '固定時間チャレンジ' };
+type Competition = keyof typeof competitions;
+function wholeNumberUpTo(max: number) {
+  return (value: unknown): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max;
+}
+
+function raceTime(seconds: number) {
+  const ms = Math.round(seconds * 1000);
+  return formatElapsed(ms / 1000) + '.' + String(ms % 1000).padStart(3, '0');
+}
+
+// 項目ごとに保存し、別タブで変更したほかの設定まで上書きしない。
+function useStoredSetting<T extends string | number | boolean>(
+  field: string, initial: T, allowed: readonly T[] | ((value: unknown) => value is T),
+): [T, (next: T) => void] {
+  const key = 'uta-typing-settings-v1-' + field;
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+      if (typeof allowed === 'function') return allowed(stored) ? stored : initial;
+      return allowed.find(item => item === stored) ?? initial;
+    } catch {
+      return initial;
+    }
+  });
+  function update(next: T) {
+    setValue(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // 保存が制限されている環境でも、この画面には変更を反映する。
+    }
+  }
+  return [value, update];
+}
+
+// これまでの上下を順に打つモードの記録は、従来の保存先から読み込む。
+function rankingKey(mode: VerseMode) {
+  return mode === 'split' ? storeKey : storeKey + '-' + mode;
+}
+function competitionKey(mode: VerseMode, competition: Competition, limit: number) {
+  const unit = competition === 'target' ? '枚' : '秒';
+  return rankingKey(mode) + '-' + competition + '-' + limit + unit;
+}
+function topTen(rows: RecordRow[], competition: Competition) {
+  return rows.sort((a, b) => b.completed - a.completed
+    || (competition === 'target' || (competition === 'hundred' && a.completed === poems.length) ? a.time - b.time : 0)
+    || b.score - a.score).slice(0, 10);
+}
+
+function readRankings(key: string): RecordRow[] {
+  try {
+    const rows = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+// 時間制モードで、対象の句をノーミスで打ち切ったときの基本加算（秒）。
+// 片句コースには「上下ともノーミス」の加算がない。上の句（平均34打）と下の句（平均29打）で、初級の完走目安をそろえる。
+const halfBonusByMode = { upper: 16, lower: 12, split: 5, full: 5, recall: 3 } satisfies Record<VerseMode, number>;
+const recallLowerBonus = { unaided: 10, hinted: 2 };
+const timeBonusCeiling = 60;
+const pointsPerExcessSecond = 10;
+const cleanBonus = 3;
+const maxSpeedSeconds = 3;
+const maxStreakBonus = 3;
+const speedBonusCapKpm = 250;
+type Milestone = { title: string; seconds: number; points: number; speedPoints: number; speedSeconds: number; convertedPoints: number; id: number };
+
+function cheer(text: string) {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  const speech = new SpeechSynthesisUtterance(text);
+  speech.lang = 'ja-JP';
+  speech.rate = 1.12;
+  speech.volume = 0.8;
+  // 新しい節目を優先し、前の掛け声をキューにためない。
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(speech);
+}
+
+type Screen = 'home' | 'settings' | 'ready' | 'play' | 'result' | 'how' | 'ranking';
+
+function HomeScreen({ startButton, openSettings, openRanking }: {
+  startButton: React.Ref<HTMLButtonElement>;
+  openSettings: () => void;
+  openRanking: () => void;
+}) {
+  // 前回の札だけ候補から外す。トップ画面を開いたときに一度だけ抽選する。
+  const [featured] = useState(() => {
+    let previous = 0;
+    try { previous = Number(sessionStorage.getItem('uta-featured-poem')); } catch { /* 保存不可でも抽選できる。 */ }
+    const choices = poems.length > 1 ? poems.filter(poem => poem.no !== previous) : poems;
+    return choices[Math.floor(Math.random() * choices.length)];
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem('uta-featured-poem', String(featured.no)); } catch { /* 表示はそのまま続ける。 */ }
+  }, [featured]);
+  return <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌詠み。</p><div className="hero-buttons"><button className="primary" ref={startButton} onClick={openSettings}>札を選んで遊ぶ <span>↗</span></button><button className="text-link" onClick={openRanking}>ランキングを見る <span>→</span></button></div><div className="hero-note"><span className="pulse"/> いつでも、何度でも挑戦できます</div></div><div className="hero-art"><div className="sun"/><div className="vertical-poem">{[featured.upper, featured.lower].join(' ').split(/\s+/).map((phrase, i) => <React.Fragment key={i}>{i > 0 && <br/>}{phrase}</React.Fragment>)}</div><div className="card-annotation">No. {String(featured.no).padStart(3, '0')} <span>{featured.poet}</span></div><div className="hero-counter"><strong>{poems.length}</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>;
+}
+
+function RankingList({ rows, competition, currentId }: {
+  rows: RecordRow[]; competition: Competition; currentId?: string;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    // 結果画面全体を動かさず、ランキング枠内で今回の行が見える位置に合わせる。
+    const list = listRef.current;
+    const current = list?.querySelector<HTMLElement>('.rank-current');
+    if (list && current) list.scrollTop = Math.max(0, current.offsetTop - (list.clientHeight - current.offsetHeight) / 2);
+  }, [currentId]);
+  return <div ref={listRef} className="rank-list" aria-live={currentId ? 'off' : 'polite'}>{rows.length ? rows.slice(0, 10).map((row, i) =>
+      <div className={'rank-row' + (currentId && row.id === currentId ? ' rank-current' : '')} key={row.id ?? row.date + '-' + i}>
+        <span className={'rank-num' + (i === 0 ? ' gold' : '')}>{String(i + 1).padStart(2, '0')}</span><strong>{row.name}{currentId && row.id === currentId && <small className="rank-you">今回</small>}</strong>
+        <span className="rank-detail">{competition === 'target' || (competition === 'hundred' && row.completed === poems.length) ? raceTime(row.time) : row.completed + '枚'}</span>
+        <b>{row.score.toLocaleString()}<small> pt</small></b>
+        <dl className="rank-speeds">
+          <div><dt>最高速度</dt><dd>{row.peakKpm == null ? '—' : row.peakKpm + ' 正打/分'}</dd></div>
+          <div><dt>平均速度</dt><dd>{row.averageKpm == null ? '—' : row.averageKpm + ' 正打/分'}</dd></div>
+        </dl>
+      </div>) : <div className="empty-rank"><span>◇</span><p>この条件の記録はまだありません。</p></div>}</div>;
+}
+
+// ランキングの閲覧条件はこの画面だけで持つ。プレイ設定や過去の記録は書き換えない。
+function RankingScreen({ initialCompetition, initialMode, initialCards, initialSeconds, initialDuration }: {
+  initialCompetition: Competition; initialMode: VerseMode; initialCards: number; initialSeconds: number; initialDuration: string;
+}) {
+  const [competition, setCompetition] = useState(initialCompetition);
+  const [mode, setMode] = useState(initialMode);
+  const [cards, setCards] = useState(String(initialCards));
+  const [seconds, setSeconds] = useState(String(initialSeconds));
+  const [duration, setDuration] = useState(initialDuration);
+  const classic = competition === 'hundred';
+  const target = competition === 'target';
+  const unit = target ? '枚' : '秒';
+  const max = target ? poems.length : 3600;
+  const recordedLimits = useMemo(() => {
+    if (classic) return [];
+    const values: number[] = [];
+    const prefix = rankingKey(mode) + '-' + competition + '-';
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith(prefix) || !key.endsWith(unit)) continue;
+        const value = Number(key.slice(prefix.length, -unit.length));
+        if (wholeNumberUpTo(max)(value) && readRankings(key).length) values.push(value);
+      }
+    } catch { /* 保存が制限されている環境でもプリセットを選べる。 */ }
+    return values.sort((a, b) => a - b);
+  }, [classic, mode, competition, unit, max]);
+  const presets = target ? cardChoices : timeChoices;
+  const pastLimits = recordedLimits.filter(value => !presets.includes(value));
+  const requested = Number(target ? cards : seconds);
+  const selected = presets.includes(requested) || pastLimits.includes(requested) ? requested : presets[0];
+  const limit = classic ? Number(duration) : selected;
+  const legacyKey = rankingKey(mode);
+  const legacy = classic ? readRankings(legacyKey) : [];
+  // 初期持ち時間を持たない旧100首記録は、秒数を推測せず総合にも含める。
+  let rows: RecordRow[] = [];
+  if (classic && duration === 'all') {
+    const byDuration = classicDurations.map(value => readRankings(competitionKey(mode, competition, value)));
+    rows = topTen(legacy.concat(...byDuration), competition);
+  } else if (classic && duration === 'legacy') {
+    rows = legacy;
+  } else {
+    rows = readRankings(competitionKey(mode, competition, limit));
+  }
+
+  const setLimit = target ? setCards : setSeconds;
+
+  return <article id="ranking" className="ranking-card">
+    <div className="ranking-heading"><div><span className="section-label">TOP PLAYERS</span><h2>ランキング</h2></div><span className="ranking-icon" aria-hidden="true">♛</span></div>
+    <div className="rank-filters" role="group" aria-label="ランキングの表示条件">
+      <label>競技<select value={competition} onChange={e => setCompetition(e.target.value as Competition)}>
+        {(Object.keys(competitions) as Competition[]).map(c => <option key={c} value={c}>{competitions[c]}</option>)}
+      </select></label>
+      <label>級・出題方法<select value={mode} onChange={e => setMode(e.target.value as VerseMode)}>
+        {(Object.keys(levels) as VerseMode[]).map(m => <option key={m} value={m}>{levels[m].label}</option>)}
+      </select></label>
+      {classic ? <label>開始時の持ち時間<select value={duration} onChange={e => setDuration(e.target.value)}>
+        <option value="all">すべて</option>
+        {classicDurations.map(n => <option key={n} value={n}>{n}秒</option>)}
+        <option value="legacy">以前の記録（持ち時間不明）</option>
+      </select></label> : <label>{target ? '指定枚数' : '制限時間（秒）'}
+        <select value={selected} onChange={e => setLimit(e.target.value)}>
+          {presets.map(value => <option key={value} value={value}>{value}{unit}{recordedLimits.includes(value) ? '（記録あり）' : ''}</option>)}
+          {pastLimits.length > 0 && <optgroup label="以前の記録">
+            {pastLimits.map(value => <option key={value} value={value}>{value}{unit}</option>)}
+          </optgroup>}
+        </select>
+      </label>}
+    </div>
+    <RankingList rows={rows} competition={competition} />
+    <div className="ranking-foot"><span>この端末の記録</span><span>TOP 10</span></div>
+  </article>;
+}
+
 function App() {
-  const [playing, setPlaying] = useState(false);
-  const [finished, setFinished] = useState(false);
-  const [seconds, setSeconds] = useState(60);
-  const [left, setLeft] = useState(60);
+  const audioRef = useRef<AudioContext | null>(null);
+  const [soundOn, setSoundOn] = useStoredSetting('soundOn', true, [true, false]);
+  function enableAudio() {
+    // ブラウザーが音声を許可するユーザー操作（開始または音ボタン）で準備する。
+    if (typeof AudioContext === 'undefined') return;
+    try {
+      const context = audioRef.current ?? new AudioContext();
+      audioRef.current = context;
+      if (context.state !== 'running') void context.resume().catch(() => {});
+    } catch {
+      // 音声デバイスを利用できない場合も入力を続けられる。
+    }
+  }
+  useEffect(() => () => { void audioRef.current?.close().catch(() => {}); }, []);
+  function toggleSound() {
+    if (!soundOn) enableAudio();
+    setSoundOn(!soundOn);
+  }
+  // 表示画面をゲーム状態の基準にする。プレイ画面を離れるとタイマーとキー入力も解除される。
+  const [screen, setScreen] = useState<Screen>('home');
+  const playing = screen === 'play';
+  const finished = screen === 'result';
+  const screenRoot = useRef<HTMLElement>(null);
+  React.useLayoutEffect(() => {
+    window.scrollTo?.(0, 0);
+    if (screen !== 'play') screenRoot.current?.focus({ preventScroll: true });
+  }, [screen]);
+  const [bgmOn, setBgmOn] = useStoredSetting('bgmOn', true, [true, false]);
+  function toggleMusic() {
+    if (!bgmOn) enableAudio();
+    setBgmOn(!bgmOn);
+  }
+  useEffect(() => {
+    const context = audioRef.current;
+    if (playing && bgmOn && context) return startKotoLoop(context);
+  }, [playing, bgmOn]);
+  const [voiceOn, setVoiceOn] = useStoredSetting('voiceOn', true, [true, false]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [streak, setStreak] = useState(0);
+  const [mode, setMode] = useStoredSetting<VerseMode>('mode', firstMode, Object.keys(levels) as VerseMode[]);
+  const [hintShown, setHintShown] = useState(false);
+  const [splitHalf, setSplitHalf] = useState<0 | 1>(0);
+  const split = mode === 'split';
+  const bothHalves = split || mode === 'full' || mode === 'recall';
+  const half = bothHalves ? splitHalf : mode === 'lower' ? 1 : 0;
+  const level = levels[mode];
+  const halfBonus = halfBonusByMode[mode];
+  const timeRule = mode === 'recall'
+    ? `各句ノーミスで、上の句は＋${halfBonus}秒。下の句は暗唱で＋${recallLowerBonus.unaided}秒、ヒント使用で＋${recallLowerBonus.hinted}秒。`
+    : `各句ノーミスで＋${halfBonus}秒。`;
+  const [milestone, setMilestone] = useState<Milestone | null>(null);
+  const bonusId = useRef(0);
+  const deadline = useRef(0);
+  const missedThisPoem = useRef(false);
+  const missedThisHalf = useRef(false);
+  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  useEffect(() => {
+    if (!milestone) return;
+    const timer = window.setTimeout(() => setMilestone(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [milestone]);
+  const [seconds, setSeconds] = useStoredSetting<number>('seconds', 60, [0, ...classicDurations]);
+  const [competition, setCompetition] = useStoredSetting<Competition>('competition', 'hundred', Object.keys(competitions) as Competition[]);
+  const [cardTarget, setCardTarget] = useStoredSetting<number>('cardTarget', 10, cardChoices);
+  const [fixedSeconds, setFixedSeconds] = useStoredSetting<number>('fixedSeconds', 60, timeChoices);
+  const classic = competition === 'hundred';
+  const timeAttack = competition === 'target';
+  const fixedTime = competition === 'fixed';
+  const endless = classic && seconds === 0; // 従来の100首練習だけが採点対象外。
+  const countdown = fixedTime || (classic && !endless);
+  const extendTime = classic && !endless;
+  const roundSeconds = fixedTime ? fixedSeconds : seconds;
+  const deckSize = timeAttack ? cardTarget : poems.length;
+  const condition = timeAttack ? cardTarget + '枚' : fixedTime ? fixedSeconds + '秒' : '';
+  const matchLabel = competitions[competition] + (condition ? '・' + condition : '');
+  // 開始時の持ち時間も保存先の条件に含め、ボーナスで延長した秒数とは区別する。
+  const recordKey = competitionKey(mode, competition, timeAttack ? cardTarget : roundSeconds);
+  const [left, setLeft] = useState(seconds);
   const [index, setIndex] = useState(0);
   const [typed, setTyped] = useState('');
   const [done, setDone] = useState(0);
+  const [hintedCompletions, setHintedCompletions] = useState(0);
   const [mistakes, setMistakes] = useState(0);
+  const [correctKeys, setCorrectKeys] = useState(0);
+  const [showMiss, setShowMiss] = useState(false);
+  const [liveSeconds, setLiveSeconds] = useState(0);
   const [score, setScore] = useState(0);
   const [name, setName] = useState('');
-  const [rankings, setRankings] = useState<RecordRow[]>(() => JSON.parse(localStorage.getItem(storeKey) || '[]'));
-  const [saved, setSaved] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [rankings, setRankings] = useState<RecordRow[]>(() => readRankings(recordKey));
+  useEffect(() => setRankings(readRankings(recordKey)), [recordKey]);
+  const resultRow = useRef<RecordRow | null>(null);
+  const [recordStatus, setRecordStatus] = useState('');
+  const cardRef = useRef<HTMLDivElement>(null);
+  const missShake = useRef<Animation | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
   const startedAt = useRef(0);
-  const order = useMemo(() => [...poems].sort(() => Math.random() - 0.5), [playing, finished]);
-  const current = order[index % order.length];
-  const cleanTarget = current.roman.replaceAll(' ', '');
-  const normalized = typed.toLowerCase().replace(/[^a-z]/g, '');
-  const visibleRoman = current.roman;
-  const parts = (() => {
-    let n = normalized.length;
-    let prefix = '';
-    let rest = '';
-    for (const ch of visibleRoman) {
-      if (ch === ' ') { if (n > 0) prefix += ch; else rest += ch; continue; }
-      if (n > 0) { prefix += ch; n--; } else rest += ch;
+  const recentKeys = useRef<number[]>([]);
+  const peakKpm = useRef(0);
+  // 一首の計測は上→下の切り替えをまたぐ。札の読み取り、ミス、ヒントを見る時間も含める。
+  const cardStartedAt = useRef(0);
+  const halfStartedAt = useRef(0);
+  const cardCorrectKeys = useRef(0);
+  const elapsed = useRef(0);
+  const [order, setOrder] = useState(poems);
+  const current = order[Math.min(index, order.length - 1)];
+  const poemLines = useMemo(() => alignPoem(current.upper, current.lower, current.reading), [current]);
+  const boundary = upperLength(current, poemLines);
+  const reading = current.reading.replace(/\s+/gu, '');
+  const offset = half === 1 && boundary !== null ? boundary : 0;
+  const activeReading = half === 0 && boundary !== null ? reading.slice(0, boundary) : reading.slice(offset);
+  const match = useMemo(() => compileReading(activeReading), [activeReading]);
+  const guideParts = match(typed) ?? match('')!;
+  const kanaPosition = offset + completedKana(guideParts, typed.length);
+  const halfName = boundary === null ? '一首' : half === 0 ? '上の句' : '下の句';
+  const verse = boundary === null ? current.upper + ' ' + current.lower : half === 0 ? current.upper : current.lower;
+  const recallingLower = mode === 'recall' && half === 1;
+  const hiddenGuide = mode === 'recall' && (boundary === null || (recallingLower && !hintShown));
+  const visibleLines: (0 | 1)[] = mode === 'full' ? [0, 1] : recallingLower && !hintShown ? [] : [half];
+  const guideLength = guideParts.reduce((total, part) => total + part.keys.length, 0);
+  // 連続ミスのたびに表示時間を延ばし、次の正打ではすぐ通常表示に戻す。
+  useEffect(() => {
+    if (!playing || !showMiss) return;
+    const timer = window.setTimeout(() => setShowMiss(false), 420);
+    return () => window.clearTimeout(timer);
+  }, [playing, showMiss, mistakes]);
+
+  // 次の札やメニューに揺れを持ち越さない。
+  React.useLayoutEffect(() => () => {
+    missShake.current?.cancel();
+    missShake.current = null;
+  }, [current.no, playing]);
+
+  function shakeCard() {
+    missShake.current?.cancel();
+    const card = cardRef.current;
+    if (!card?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // 同じ札のまま再生し直すので、連続ミスでも入力や横スクロールを妨げない。
+    missShake.current = card.animate(
+      [0, -3, 3, -2, 2, -1, 0].map(x => ({ transform: `translateX(${x}px)` })),
+      { duration: 180, easing: 'linear' },
+    );
+  }
+
+  function markMilestone(title: string, bonus: number, call: string, now: number,
+    { points = 0, speedPoints = 0, speedSeconds = 0 } = {}) {
+    let addedSeconds = 0;
+    let convertedPoints = 0;
+    if (extendTime && bonus > 0) {
+      // HUDと同じ秒単位で配分する。開始時に60秒を超えていても締切を短縮しない。
+      const remaining = Math.ceil((deadline.current - now) / 1000);
+      addedSeconds = Math.min(bonus, Math.max(0, timeBonusCeiling - remaining));
+      convertedPoints = (bonus - addedSeconds) * pointsPerExcessSecond;
+      if (addedSeconds > 0) {
+        deadline.current += addedSeconds * 1000;
+        if (soundOn && audioRef.current) playTimeBonusSound(audioRef.current);
+      }
+      setLeft(remaining + addedSeconds);
     }
-    return { prefix, rest };
-  })();
-  const complete = () => {
-    setDone(v => v + 1); setScore(v => v + 100 + Math.max(0, 30 - mistakes)); setIndex(v => v + 1); setTyped('');
-  };
+    const totalPoints = points + convertedPoints;
+    if (totalPoints > 0) setScore(previous => previous + totalPoints);
+    // 通常の延長を先に配分し、速度由来の秒数は実際に時計へ入った分だけ表示する。
+    const addedSpeedSeconds = Math.max(0, addedSeconds - (bonus - speedSeconds));
+    setMilestone({ title, seconds: addedSeconds, points: totalPoints, speedPoints,
+      speedSeconds: addedSpeedSeconds, convertedPoints, id: ++bonusId.current });
+    if (voiceOn) cheer(call);
+  }
+
+  function finishAt(now: number) {
+    elapsed.current = (now - startedAt.current) / 1000;
+    setScreen('result');
+  }
+
+  function completeHalf(now: number, halfKeys: number) {
+    // 得点は札全体、時間は今打ち切った句ごと。下の句の暗唱・ヒントに費やした時間も含む。
+    let speedSeconds = 0;
+    if (extendTime && !missedThisHalf.current) {
+      const { kpm } = typingMetrics(halfKeys, 0, (now - halfStartedAt.current) / 1000);
+      speedSeconds = Math.min(maxSpeedSeconds, Math.floor(kpm / level.kpmPerBonusSecond));
+    }
+    halfStartedAt.current = now;
+    if (bothHalves && half === 0 && boundary !== null) {
+      const call = missedThisPoem.current ? '後半も頑張れ！' : done % 2 === 0 ? 'ナイス！' : 'その調子！';
+      markMilestone('上の句クリア', missedThisHalf.current ? 0 : halfBonus + speedSeconds, call, now, { speedSeconds });
+      missedThisHalf.current = false;
+      // 上の句を確定し、下の句を空の入力から始める。
+      setTyped('');
+      setSplitHalf(1);
+      return;
+    }
+    const clean = !missedThisPoem.current;
+    const nextStreak = clean ? streak + 1 : 0;
+    const extra = Math.min(maxStreakBonus, Math.max(0, nextStreak - 1));
+    const title = extra > 0 ? `ノーミス${nextStreak}枚連続！`
+      : bothHalves ? (clean ? 'ノーミスで一首！' : '一首クリア') : halfName + 'クリア';
+    setStreak(nextStreak);
+    // 下の句の途中でヒントを開いた場合も、その札はヒント使用として扱う。
+    const completionBonus = mode === 'recall' && half === 1
+      ? (hintShown ? recallLowerBonus.hinted : recallLowerBonus.unaided)
+      : halfBonus;
+    const bonus = (missedThisHalf.current ? 0 : completionBonus + speedSeconds) + (bothHalves && clean ? cleanBonus : 0) + extra;
+    // ヒントを開いた回数ではなく、その札を最後まで打ち切った時点で1首と数える。
+    if (mode === 'recall' && hintShown) setHintedCompletions(value => value + 1);
+    // 無制限練習でも完了枚数・暗唱の内訳・入力統計は数える。得点は競技中だけ計算する。
+    let points = 0;
+    let speedPoints = 0;
+    if (!endless) {
+      const basePoints = mode === 'recall' && hintShown ? levels.split.points : level.points;
+      const secondsOnCard = (now - cardStartedAt.current) / 1000;
+      const { kpm } = typingMetrics(cardCorrectKeys.current, 0, secondsOnCard);
+      // 100正打/分なら基本点の10％、250正打/分で上限の25％。点数は整数に丸める。
+      speedPoints = Math.round(basePoints * Math.min(kpm, speedBonusCapKpm) / 1000);
+      points = basePoints + (clean ? basePoints / 5 : 0) + speedPoints;
+    }
+    markMilestone(title, bonus,
+      extra > 0 ? 'すごい！' : clean ? 'お見事！' : 'いいね！', now, { points, speedPoints, speedSeconds });
+    missedThisPoem.current = false;
+    missedThisHalf.current = false;
+    setSplitHalf(0);
+    setHintShown(false);
+    setDone(v => v + 1); setTyped('');
+    if (index + 1 === order.length && !fixedTime) {
+      finishAt(now);
+      return;
+    }
+    cardStartedAt.current = now;
+    cardCorrectKeys.current = 0;
+    if (index + 1 < order.length) {
+      setIndex(index + 1);
+    } else {
+      // 固定時間では百首を打ち切っても時計が優先。山札を一巡するごとに再抽選する。
+      const deck = shufflePoems(poems);
+      if (deck.length > 1 && deck[0].no === current.no) [deck[0], deck[1]] = [deck[1], deck[0]];
+      setOrder(deck);
+      setIndex(0);
+    }
+  }
   useEffect(() => {
     if (!playing) return;
-    inputRef.current?.focus();
-    const timer = window.setInterval(() => setLeft(v => {
-      if (v <= 1) { window.clearInterval(timer); setPlaying(false); setFinished(true); return 0; }
-      return v - 1;
-    }), 1000);
+    boardRef.current?.focus({ preventScroll: true });
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      // 延長されるのは締切だけ。経過時間の起点はラウンド中ずっと同じ。
+      setLiveSeconds((now - startedAt.current) / 1000);
+      if (!countdown) return;
+      const remaining = Math.ceil((deadline.current - now) / 1000);
+      setLeft(Math.max(0, remaining));
+      if (remaining <= 0) {
+        window.clearInterval(timer);
+        finishAt(deadline.current);
+      }
+    }, 200);
     return () => window.clearInterval(timer);
-  }, [playing]);
-  function begin() { setIndex(0); setDone(0); setScore(0); setMistakes(0); setTyped(''); setLeft(seconds); setFinished(false); setSaved(false); startedAt.current = Date.now(); setPlaying(true); }
-  function onType(value: string) {
-    const next = value.toLowerCase().replace(/[^a-z]/g, '');
-    // 誤入力を含めず、歌の読みと一致する先頭部分だけを受け付けます。
-    const candidate = next.slice(0, cleanTarget.length);
-    let valid = 0;
-    while (valid < candidate.length && candidate[valid] === cleanTarget[valid]) valid++;
-    if (candidate.length > valid) { setMistakes(v => v + candidate.length - valid); }
-    const corrected = candidate.slice(0, valid);
-    setTyped(corrected);
-    if (corrected.length === cleanTarget.length) complete();
+  }, [playing, countdown]);
+
+  function resetRound() {
+    setSettingsOpen(false);
+    window.speechSynthesis?.cancel();
+    setMilestone(null);
+    setStreak(0);
+    setSplitHalf(0);
+    setHintShown(false);
+    missedThisPoem.current = false;
+    missedThisHalf.current = false;
+    setCorrectKeys(0);
+    setLiveSeconds(0);
+    setShowMiss(false);
+    elapsed.current = 0;
+    setIndex(0);
+    setDone(0);
+    setHintedCompletions(0);
+    setScore(0);
+    setMistakes(0);
+    setTyped('');
+    setLeft(roundSeconds);
+    resultRow.current = null;
+    setRecordStatus('');
   }
-  function saveScore() {
-    if (!name.trim() || saved) return;
-    const row = { name: name.trim().slice(0, 12), score, completed: done, time: Math.max(0, Math.round((Date.now() - startedAt.current) / 1000)), date: Date.now() };
-    const next = [...rankings, row].sort((a, b) => b.completed - a.completed || b.score - a.score || a.time - b.time).slice(0, 10);
-    setRankings(next); localStorage.setItem(storeKey, JSON.stringify(next)); setSaved(true);
+
+  function prepareRound() {
+    resetRound();
+    setScreen('ready');
   }
-  const progress = done >= 100 ? 'ALL CLEAR' : `${done} / 100 枚`;
-  return <main className="shell">
-    <header className="topbar"><a className="brand" href="#top"><span className="brand-mark">歌</span><span>歌詠み<span className="brand-sub">UTA-YOMI TYPING</span></span></a><nav><a href="#how">遊び方</a><a href="#ranking">ランキング</a><button className="sound-button" aria-label="音量">♫</button></nav></header>
-    <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌詠み。</p><div className="hero-buttons"><button className="primary" onClick={begin}>ゲームスタート <span>↗</span></button><a className="text-link" href="#ranking">ランキングを見る <span>↓</span></a></div><div className="hero-note"><span className="pulse"/> いつでも、何度でも挑戦できます</div></div><div className="hero-art"><div className="sun"/><div className="vertical-poem">ちはやぶる<br/>神代もきかず<br/>竜田川<br/>からくれなゐに<br/>水くくるとは</div><div className="card-annotation">No. 017 <span>在原業平朝臣</span></div><div className="art-stamp">秋<br/>歌</div><div className="hero-counter"><strong>100</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>
-    <section className="game-wrap" aria-live="polite"><div className="game-head"><div><span className="section-label">PLAY ZONE</span><h2>さあ、詠もう。</h2></div><div className="game-settings"><label>制限時間<select value={seconds} onChange={e => setSeconds(Number(e.target.value))} disabled={playing}><option value="30">30 秒</option><option value="60">60 秒</option><option value="90">90 秒</option></select></label><div className="timer"><span>残り時間</span><b>{String(left).padStart(2, '0')}<i>秒</i></b></div></div></div>
-      <div className={`play-board ${playing ? 'is-playing' : ''}`}><div className="board-top"><span><i className="tiny-dot"/> {playing ? 'NOW PLAYING' : finished ? 'RESULT' : 'READY'}</span><span className="board-progress">{progress}</span></div>
-        {playing ? <><div className="poem-card"><div className="poem-meta"><span>第 {String(current.no).padStart(3, '0')} 首</span><span>{current.poet}</span></div><div className="poem-upper">{current.upper}</div><div className="poem-lower">{current.lower}</div><div className="roman-line"><span className="typed-text">{parts.prefix}</span><span className="remaining-text">{parts.rest}</span></div><div className="typing-track"><span style={{width:`${Math.min(100, normalized.length / cleanTarget.length * 100)}%`}}/></div></div><input ref={inputRef} className="type-input" autoComplete="off" autoCapitalize="off" spellCheck={false} value={typed} onChange={e => onType(e.target.value)} placeholder="ここにローマ字を入力…" aria-label="ローマ字入力"/><div className="keyboard-hint">ローマ字で入力 <kbd>ESC</kbd> でリセット</div></> : finished ? <div className="result-panel"><div className="result-kicker">本日の詠み上げ</div><strong className="result-number">{done}<small>枚</small></strong><p>{done === 100 ? `全首クリア！ ${Math.max(0, Math.round((Date.now()-startedAt.current)/1000))}秒で完走` : `正確率 ${Math.round((done / Math.max(1, done + mistakes)) * 100)}% ・ ${score.toLocaleString()} 点`}</p><div className="save-row"><input value={name} onChange={e => setName(e.target.value)} placeholder="ランキングに載せる名前" maxLength={12}/><button onClick={saveScore} disabled={!name.trim() || saved}>{saved ? '記録しました' : '記録する'}</button></div><button className="restart" onClick={begin}>もう一度挑戦 ↗</button></div> : <div className="ready-panel"><div className="ready-seal">詠</div><h3>札が流れる前に、<br/>指をあたためて。</h3><p>画面に表示された歌のローマ字を入力。<br/>時間内に詠めた枚数でランキング。</p><button className="start-inline" onClick={begin}>挑戦をはじめる <span>→</span></button></div>}
-        <div className="board-stats"><div><span>詠み上げ</span><b>{done}<small> 枚</small></b></div><div><span>スコア</span><b>{score.toLocaleString()}</b></div><div><span>ミス</span><b>{mistakes}</b></div><div className="board-tip">百首すべて詠みきったら<br/><strong>クリアタイム</strong>で勝負。</div></div></div>
-    </section>
-    <section className="lower-grid"><article id="how" className="how-card"><span className="section-label">HOW TO PLAY</span><h2>遊び方は、かんたん。</h2><div className="steps"><div><b>01</b><strong>スタート</strong><p>時間を選んで<br/>挑戦をはじめよう。</p></div><div><b>02</b><strong>ローマ字入力</strong><p>表示された歌を<br/>そのまま打ち込む。</p></div><div><b>03</b><strong>枚数で競う</strong><p>百首完走後は<br/>タイムでランキング。</p></div></div></article><article id="ranking" className="ranking-card"><div className="ranking-heading"><div><span className="section-label">TOP PLAYERS</span><h2>今週の歌詠み</h2></div><span className="ranking-icon">♛</span></div><div className="rank-list">{rankings.length ? rankings.slice(0,5).map((r,i)=><div className="rank-row" key={`${r.name}-${r.date}`}><span className={`rank-num ${i===0?'gold':''}`}>{String(i+1).padStart(2,'0')}</span><strong>{r.name}</strong><span className="rank-detail">{r.completed === 100 ? `${r.time}秒` : `${r.completed}枚`}</span><b>{r.score.toLocaleString()}<small> pt</small></b></div>) : <div className="empty-rank"><span>◇</span><p>まだ記録がありません。<br/>最初の歌詠みになろう。</p></div>}</div><div className="ranking-foot"><span>この端末に保存されます</span><span>TOP 10</span></div></article></section>
-    <footer><a className="footer-brand" href="#top">歌詠み <span>UTA-YOMI TYPING</span></a><span>古典のことばを、今日の指先で。</span><span>© 2026 UTA-YOMI</span></footer>
+
+  function begin() {
+    if (screen !== 'ready') return;
+    if (soundOn || bgmOn) enableAudio();
+    recentKeys.current = [];
+    peakKpm.current = 0;
+    setOrder(shufflePoems(poems).slice(0, deckSize));
+    startedAt.current = performance.now();
+    cardStartedAt.current = startedAt.current;
+    halfStartedAt.current = startedAt.current;
+    cardCorrectKeys.current = 0;
+    deadline.current = startedAt.current + roundSeconds * 1000;
+    setScreen('play');
+  }
+
+  function returnToMenu() {
+    resetRound();
+    setScreen('home');
+    requestAnimationFrame(() => startButton.current?.focus({ preventScroll: true }));
+  }
+
+  // 結果 → 開始待ち → プレイは別々の打鍵で進める。キーリピートでは進めない。
+  React.useLayoutEffect(() => {
+    if (screen !== 'ready' && screen !== 'result') return;
+    function handleRoundShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (screen === 'result') prepareRound();
+        else setScreen('settings');
+        return;
+      }
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      // 記録名の入力・変換や、フォーカス中のボタンの操作を優先する。
+      if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return;
+      event.preventDefault();
+      if (screen === 'result') prepareRound();
+      else begin();
+    }
+    window.addEventListener('keydown', handleRoundShortcut);
+    return () => window.removeEventListener('keydown', handleRoundShortcut);
+  });
+
+  // プレイ中だけ購読する。各レンダー直後にゲーム状態と同期し、Esc で解除する。
+  React.useLayoutEffect(() => {
+    if (!playing) return;
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Backspace') {
+        event.preventDefault();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        prepareRound();
+        return;
+      }
+      // 設定ボタンにフォーカスしている間は、Enter/Spaceでそのボタンを操作できる。
+      if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof Element
+          && event.target.closest('#settings button')) return;
+      // ヒントを出しても、それまでの正打・ミス・入力位置を維持する。
+      if (event.key === 'Enter' && recallingLower) {
+        event.preventDefault();
+        if (!event.repeat) setHintShown(true);
+        return;
+      }
+      // 任意に Space を押しても採点・効果音・ページスクロールは発生させない。
+      if (event.key === ' ' || event.key === '　') {
+        event.preventDefault();
+        return;
+      }
+      if (event.key.length !== 1) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      // タイマー更新直前の打鍵でも、制限時間を越えた分は採点しない。
+      const now = performance.now();
+      if (countdown && now >= deadline.current) {
+        setLeft(0);
+        finishAt(deadline.current);
+        return;
+      }
+      const next = typed + event.key.toLowerCase();
+      const guide = match(next);
+      if (soundOn && audioRef.current) playKeySound(audioRef.current, guide === null);
+      if (guide === null) {
+        missedThisPoem.current = true;
+        missedThisHalf.current = true;
+        setStreak(0);
+        setMistakes(value => value + 1);
+        setShowMiss(true);
+        shakeCard();
+        return;
+      }
+      setShowMiss(false);
+      recentKeys.current = recentKeys.current.filter(time => time > now - speedWindowMs);
+      recentKeys.current.push(now);
+      // 画面更新の合間のピークや、完走を決めた最後の打鍵も記録する。
+      peakKpm.current = Math.max(peakKpm.current, windowKpm(recentKeys.current.length, now - startedAt.current));
+      cardCorrectKeys.current += 1;
+      setCorrectKeys(value => value + 1);
+      if (next === guide.map(part => part.keys).join('')) completeHalf(now, next.length);
+      else setTyped(next);
+    }
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  });
+  const measured = typingMetrics(correctKeys, mistakes, finished ? elapsed.current : liveSeconds);
+  // 結果画面の確定値を使い、最後の札の速度点も含める。名前の編集は同じ行に反映する。
+  useEffect(() => {
+    if (!finished || endless) return;
+    if (!resultRow.current) {
+      const date = Date.now();
+      resultRow.current = {
+        id: window.crypto?.randomUUID?.() ?? date + '-' + Math.random().toString(36).slice(2),
+        date, name: '', completed: done, score, time: elapsed.current,
+        peakKpm: peakKpm.current, averageKpm: measured.kpm,
+      };
+    }
+    const row = { ...resultRow.current, name: name.trim().slice(0, 12) || '名無し' };
+    const rows = readRankings(recordKey);
+    const existing = rows.findIndex(item => item.id === row.id);
+    if (existing >= 0) rows[existing] = row;
+    else rows.push(row);
+    const next = topTen(rows, competition);
+    setRankings(next);
+    try {
+      localStorage.setItem(recordKey, JSON.stringify(next));
+      setRecordStatus(next.includes(row) ? 'ランキングに自動記録しました' : '今回はランキング圏外です');
+    } catch {
+      setRecordStatus('この端末にランキングを保存できませんでした');
+    }
+  }, [finished, endless, recordKey, competition, done, score, name, measured.kpm]);
+  const speedNow = playing ? performance.now() : 0;
+  const recentCount = playing ? recentKeys.current.filter(time => time > speedNow - speedWindowMs).length : 0;
+  const speedKpm = windowKpm(recentCount, speedNow - startedAt.current);
+  const timeBudget = extendTime ? Math.max(timeBonusCeiling, roundSeconds) : Math.max(1, roundSeconds);
+  const resultId = finished ? resultRow.current?.id : undefined;
+  const placement = resultId ? rankings.findIndex(row => row.id === resultId) + 1 : 0;
+  const remainingCards = deckSize - (fixedTime ? done % deckSize : done);
+  const objective = timeAttack ? cardTarget + '枚を打ち切るまでのタイムで競います。'
+    : fixedTime ? fixedSeconds + '秒で打ち切った枚数を競います。百首で山札を入れ替えます。'
+    : '百首完走を目指します。';
+  return <main className={"shell screen-" + screen} ref={screenRoot} tabIndex={-1}>
+    <style>{laneStyle}</style>
+    <header className="topbar">
+      <button className="brand" onClick={playing ? returnToMenu : () => setScreen('home')} aria-label="歌詠み トップへ">
+        <span className="brand-mark">歌</span><span>歌詠み<span className="brand-sub">UTA-YOMI TYPING</span></span>
+      </button>
+      <nav aria-label="メニュー">{playing
+        ? <button onClick={returnToMenu}>中断してトップへ</button>
+        : ([['settings', '遊びの設定'], ['how', '遊び方'], ['ranking', 'ランキング']] as const).map(([page, label]) =>
+          <button key={page} aria-current={screen === page ? 'page' : undefined} onClick={() => setScreen(page)}>{label}</button>)}
+      </nav>
+    </header>
+    {screen === 'home' && <HomeScreen startButton={startButton}
+      openSettings={() => setScreen('settings')} openRanking={() => setScreen('ranking')} />}
+    {screen === 'ready' && <section className="ready-stage" aria-labelledby="ready-title">
+      <div className="ready-slip">
+        <div className="ready-landscape" aria-hidden="true"><span>歌</span></div>
+        <div className="ready-message"><p>{matchLabel}　{level.label}</p>
+          <h1 id="ready-title">いざ、第一首。</h1>
+          <p>{classic ? (endless ? '時間無制限' : '持ち時間 ' + seconds + '秒') : (timeAttack ? cardTarget + '枚の完走タイムを競います' : fixedSeconds + '秒間のクリア枚数を競います')}</p>
+          <button type="button" className="ready-launch" onClick={begin}><kbd>Enter</kbd> または <kbd>Space</kbd> で開始</button>
+          <button type="button" className="ready-back" onClick={() => setScreen('settings')}>Esc で設定に戻る</button>
+        </div>
+      </div>
+    </section>}
+    {(screen === 'settings' || playing || finished) && <section className="game-wrap"><div className="game-head"><div><h2>{playing ? matchLabel : finished ? '今回の成績' : '遊びの設定'}</h2></div></div>
+      {!finished && <form id="settings" onSubmit={event => { event.preventDefault(); if (!playing) prepareRound(); }} className={'karuta-menu' + (playing ? ' compact' : '')} aria-label="遊びの設定">
+        {!playing && <fieldset className="competition-picker"><legend>競技を選ぶ</legend><div className="competition-tiles">
+          {(Object.keys(competitions) as Competition[]).map(value => <label key={value} className="paper-choice">
+            <input type="radio" name="competition" value={value} checked={competition === value} onChange={() => setCompetition(value)}/>
+            <span className="course-card competition-tile">
+              <span className={'contest-art art-' + value} aria-hidden="true"><i/></span>
+              <strong>{competitions[value]}</strong>
+            </span></label>)}
+        </div></fieldset>}
+        {!playing && <fieldset><legend>出題の札を選ぶ</legend><div className="course-row">
+          {(Object.keys(levels) as VerseMode[]).map(value => {
+            const [rank, title] = levels[value].label.split('・');
+            return <label key={value} className="paper-choice">
+              <input type="radio" name="course" value={value} checked={mode === value} onChange={() => {
+                resetRound(); setMode(value);
+              }} />
+              <span className="course-card"><span aria-hidden="true" className={'card-picture picture-' + value} />
+                <small>{rank}</small><strong>{title}</strong></span>
+            </label>;
+          })}
+        </div></fieldset>}
+        <div className={playing ? undefined : 'menu-controls'}>
+          {!playing && classic && <fieldset><legend>持ち時間</legend><div className="time-options">
+            {[...classicDurations, 0].map(value => <label key={value} className="paper-choice">
+              <input type="radio" name="duration" value={value} checked={seconds === value} onChange={() => {
+                resetRound(); setSeconds(value); setLeft(value);
+              }} /><span className="time-token">{value ? value + '秒' : '時間無制限'}</span>
+            </label>)}
+          </div></fieldset>}
+          {!playing && !classic && <fieldset key={competition}><legend>{timeAttack ? '目標枚数' : '制限時間'}</legend>
+            <div className="time-options">{(timeAttack ? cardChoices : timeChoices).map(value =>
+              <label key={value} className="paper-choice">
+                <input type="radio" name="limit" value={value} checked={value === (timeAttack ? cardTarget : fixedSeconds)}
+                  onChange={() => (timeAttack ? setCardTarget : setFixedSeconds)(value)}/>
+                <span className="time-token">{value}{timeAttack ? '枚' : '秒'}</span>
+              </label>)}</div>
+          </fieldset>}
+          {playing && <button type="button" className="gear-toggle" aria-label="音の設定" title="音の設定"
+            aria-expanded={settingsOpen} aria-controls="round-audio" onClick={() => setSettingsOpen(open => !open)}>
+            <span aria-hidden="true">⚙</span></button>}
+          <div id="round-audio" hidden={playing && !settingsOpen}>
+          <div className="sound-options"><h3>音の設定</h3><div className="sound-buttons">
+            <button type="button" aria-label="効果音" aria-pressed={soundOn} onClick={toggleSound}>効果音 <small>{soundOn ? 'ON' : 'OFF'}</small></button>
+            <button type="button" aria-label="BGM" aria-pressed={bgmOn} onClick={toggleMusic}>BGM <small>{bgmOn ? 'ON' : 'OFF'}</small></button>
+            <button type="button" aria-label="応援音声" aria-pressed={voiceOn} onClick={() => {
+              if (voiceOn) window.speechSynthesis?.cancel();
+              setVoiceOn(!voiceOn);
+            }}>応援音声 <small>{voiceOn ? 'ON' : 'OFF'}</small></button>
+          </div></div></div>
+        </div>
+      </form>}
+      {(playing || finished) && <dl className="match-hud" aria-label="競技状況">
+        {countdown && <div className={'hud-time' + (left <= 10 ? ' near-end' : '')}><dt>残り時間</dt><dd>{formatElapsed(left)}</dd>
+          <span className="hud-track" aria-hidden="true"><i style={{width: Math.min(100, 100 * left / timeBudget) + '%'}}/></span></div>}
+        <div className="hud-complete"><dt>クリア枚数</dt><dd>{done}<small>枚</small></dd>
+          <span className="hud-track" aria-hidden="true"><i style={{width: (deckSize - remainingCards) / deckSize * 100 + '%'}}/></span></div>
+        <div><dt>{fixedTime ? '山札の残り' : '残り枚数'}</dt><dd>{remainingCards}<small>枚</small></dd></div>
+        {playing && <div className="hud-speed"><dt>入力速度</dt><dd>{speedKpm}<small>正打/分</small></dd>
+          <span className="hud-track" aria-hidden="true"><i style={{width: Math.min(100, speedKpm / 3) + '%'}}/></span></div>}
+        {!endless && <div className="hud-score"><dt>スコア</dt><dd>{score.toLocaleString()}<small>点</small></dd></div>}
+        <div><dt>経過時間</dt><dd>{formatElapsed(finished ? elapsed.current : liveSeconds)}</dd></div>
+      </dl>}
+      {(playing || finished) && <div ref={boardRef} tabIndex={-1} className={`play-board ${playing ? 'is-playing' : endless ? '' : 'ranked-result'}`}><div className="board-top"><span><i className="tiny-dot"/> {playing ? 'NOW PLAYING' : finished ? 'RESULT' : 'READY'}</span><span className="board-progress">{level.label}{playing && `　${done + 1}枚目`}</span></div>
+        <div className="milestone-slot" role="status">{milestone && <span key={milestone.id} className="milestone">
+          {milestone.title}{milestone.points > 0 && <b>＋{milestone.points}点</b>}{milestone.seconds > 0 && <b>＋{milestone.seconds}秒</b>}{milestone.speedSeconds > 0 && <small>うち速度 ＋{milestone.speedSeconds}秒</small>}{milestone.convertedPoints > 0 && <small>うち時間超過分 ＋{milestone.convertedPoints}点</small>}{milestone.speedPoints > 0 && <small>うち速度 ＋{milestone.speedPoints}点</small>}
+        </span>}</div>
+        {playing ? <><div ref={cardRef} className="poem-card">
+          <PoetCard key={current.no} poem={current} />
+          <span className="half-label">{hiddenGuide ? '下の句を思い出して入力' : halfName}</span>
+          {visibleLines.map(line => <div key={line} className="poem-upper active-verse">
+            {poemLines ? <PoemLine units={poemLines[line]} position={kanaPosition} reading={reading} />
+              : <>{mode === 'full' || mode === 'recall' ? (line === 0 ? current.upper : current.lower) : verse}
+                {boundary !== null
+                  ? <small className="verse-reading">{line === 0 ? reading.slice(0, boundary) : reading.slice(boundary)}</small>
+                  : mode !== 'recall' && (mode !== 'full' || line === 1) && <small className="verse-reading">{reading}</small>}
+              </>}
+          </div>)}
+          {hiddenGuide ? <div className={'recall-input' + (showMiss ? ' recall-miss' : '')}>
+            <span>{typed || '…'}</span>{showMiss && <strong>ミス</strong>}
+          </div> : <ReadingLane key={current.no + '-' + half} parts={guideParts} typed={typed} showMiss={showMiss} />}<div className="typing-track"><span style={{width:`${Math.min(100, typed.length / guideLength * 100)}%`}}/></div></div>
+          <div className="keyboard-hint">{recallingLower && !hintShown && <><kbd>Enter</kbd> で下の句のヒント　</>}<kbd>Esc</kbd> で開始待ちに戻る</div></> : <div className="result-panel"><div className="result-kicker">本日の詠み上げ</div><strong className="result-number">{done}<small>枚</small></strong><p>{timeAttack ? cardTarget + '枚完走　' + raceTime(elapsed.current) : fixedTime ? fixedSeconds + '秒で' + done + '枚クリア' : done === poems.length ? `全首クリア！ ${elapsed.current.toFixed(3)}秒で完走` : !endless && `${score.toLocaleString()} 点`}</p>
+          {mode === 'recall' && <dl className="typing-stats recall-summary" aria-label="暗唱の内訳">
+            <div><dt>ヒントなしで暗唱</dt><dd>{done - hintedCompletions} 首</dd></div>
+            <div><dt>ヒントを見て完了</dt><dd>{hintedCompletions} 首</dd></div>
+          </dl>}
+          <dl className="typing-stats" aria-label="タイピング成績">
+            <div><dt>最高タイプ速度</dt><dd>{peakKpm.current} 正打/分</dd></div>
+            <div><dt>平均タイプ速度</dt><dd>{measured.kpm} 正打/分</dd></div>
+            <div><dt>ミス率</dt><dd>{measured.missRate}%</dd></div>
+          </dl>{!endless && <>
+            <p role="status">{recordStatus}</p>
+            {placement > 0 && <div className="save-row">
+              <label>記録名 <input value={name} onChange={e => setName(e.target.value)} placeholder="名無し" maxLength={12}/></label>
+            </div>}
+          </>}<button className="restart" onClick={prepareRound} aria-keyshortcuts="Enter Escape Space">再挑戦の開始待ちへ（Enter / Esc / Space）</button></div>}
+        {finished && !endless && resultId && <section className="result-ranking" aria-labelledby="result-rank-title">
+          <h3 id="result-rank-title">現在のランキング <small>TOP 10</small></h3>
+          <p className="result-rules">{matchLabel}{classic && '・開始' + seconds + '秒'} ／ {level.label}</p>
+          <p className="result-place"><span>今回の順位</span>
+            {placement > 0 ? <strong>{placement}<small>位</small></strong> : <strong className="outside-top">圏外</strong>}
+          </p>
+          <RankingList rows={rankings} competition={competition} currentId={resultId} />
+        </section>}
+        <div className="board-stats"><div><span>ミス</span><b>{mistakes}</b></div>{playing && <div><span>ミス率</span><b>{measured.missRate}%</b></div>}{playing && streak > 0 && <div><span>ノーミス連続</span><b>{streak}<small> 枚</small></b></div>}<div className="board-tip">{endless ? <>100首で練習終了。<br/>ランキング対象外の練習モード。</> : objective}</div></div></div>}
+      {screen === 'settings' && <div className="setup-start"><p>{objective}<br/>{level.help}<br/>{endless ? '採点なしで100首を練習できます。途中でやめるときはEsc。' : <>{mode === 'recall'
+            ? `ヒントなしは${level.points}点、ヒントを見た札は${levels.split.points}点。ノーミスでそれぞれ20％加点。`
+            : `1枚で${level.points}点。ノーミスならさらに${level.points / 5}点。`}<br/>札ごとの入力速度でも加点（100正打/分で基本点の10％、最大25％）。<br/>{extendTime && `${timeRule}各句ノーミスなら、${level.kpmPerBonusSecond}正打/分ごとにさらに＋1秒（最大＋${maxSpeedSeconds}秒）。${bothHalves ? `上下ともノーミスならさらに＋${cleanBonus}秒。` : ''}連続ノーミスは2枚目から＋1秒ずつ、最大＋${maxStreakBonus}秒。延長は残り${timeBonusCeiling}秒まで。超過1秒につき${pointsPerExcessSecond}点。`}</>}</p><button className="start-inline" type="submit" form="settings">挑戦をはじめる <span>→</span></button></div>}
+    </section>}
+    {(screen === 'how' || screen === 'ranking') && <section className="lower-grid">{screen === 'how' ? <article id="how" className="how-card"><span className="section-label">HOW TO PLAY</span><h2>遊び方は、かんたん。</h2><div className="steps"><div><b>01</b><strong>スタート</strong><p>競技と出題方法を選んで<br/>挑戦をはじめよう。</p></div><div><b>02</b><strong>ローマ字入力</strong><p>表示された歌を<br/>そのまま打ち込む。</p></div><div><b>03</b><strong>記録に挑む</strong><p>同じ競技条件で<br/>枚数やタイムを競おう。</p></div></div></article> : <RankingScreen initialCompetition={competition} initialMode={mode} initialCards={cardTarget} initialSeconds={fixedSeconds}
+        initialDuration={resultRow.current && classic ? String(seconds) : 'all'} />}</section>}
+    <footer>{screen !== 'home' && !playing && <button onClick={() => setScreen('home')}>← トップへ</button>}<span>© 2026 UTA-YOMI</span></footer>
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{poems.length ? <App /> : <p>poems.json に歌を追加してください。</p>}</React.StrictMode>);
