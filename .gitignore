@@ -5,3 +5,5 @@ dist/
 .env
 .env.*
 cloudflare-ranking/data/
+# ローカルで起動したランキングAPIのデータベース
+data/
