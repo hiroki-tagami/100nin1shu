@@ -497,6 +497,7 @@ export function App() {
                   {/* 読まれた下の句を打つ欄。札を選ぶ操作はなく、最初から打てます */}
                   <KarutaAnswer
                     typed={karutaRound.typed}
+                    decided={karutaRound.decided}
                     lowerUnits={karutaRound.activeLowerUnits}
                     doneKana={karutaRound.activeDoneKana}
                     guideParts={karutaRound.activeGuide}
@@ -626,7 +627,7 @@ export function App() {
                 </p>
                 <p className="setup-help">
                   {karuta
-                    ? '読手が上の句を読みますが、読み終わりを待たずに札を打てます。下の句が同じ字で始まる札は同時に反応します。'
+                    ? '読手が上の句を読みますが、読み終わりを待たずに札を打てます。下の句が同じ字で始まる札は同時に反応し、1枚に絞れるまで下の句は表示されません。'
                     : level.help}
                 </p>
                 <p className="setup-scoring">

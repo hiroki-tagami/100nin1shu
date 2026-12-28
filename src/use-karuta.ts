@@ -191,12 +191,15 @@ export function useKaruta(options: Options) {
   const active = matches.find(match => match.no === readingNo) ?? matches[0] ?? null;
 
   /**
-   * 次に打つ1音のローマ字。
+   * 打っている札が1枚に絞られたか。
    *
-   * 画面には出さず、Enter でヒントを出したときだけ使います。
-   * 下の句のお手本を最初から出すと、読まれた歌がどれか分かってしまうためです。
-   * 「し」の途中（s まで打った）など、打ちかけの音は残りのキーを返します。
+   * 下の句の先頭が同じ札が2枚以上ある間は（「あきの」「あきかぜ」など）、
+   * どれを打っているのかまだ確定しません。その状態でガイドを出すと、
+   * 読まれた歌ではないほうの下の句を見せてしまうことになるため、
+   * 候補が1枚になるまで下の句は出しません。
    */
+  const decided = matches.length === 1;
+
   /**
    * いま打っている札の下の句（漢字と読み）。
    * ローマ字ガイドの上に、漢字表記で出すために使います。
@@ -583,7 +586,7 @@ export function useKaruta(options: Options) {
     readUnits, readFinished, readProgress, readingNo,
     // 入力
     typed, judgement, showMiss,
-    matches, activeGuide, activeGuideLength, activeLowerUnits, activeDoneKana,
+    matches, decided, activeGuide, activeGuideLength, activeLowerUnits, activeDoneKana,
     // 成績
     done: taken.length, mistakes, correctKeys, measured, peakKpm, speedKpm,
     liveSeconds, left, elapsed, score,
