@@ -1562,7 +1562,7 @@ function App() {
       setRecordStatus('サーバーへの記録を確認できませんでした。');
     });
     return () => { active = false; };
-  }, [finished, endless, rankingLimit, mode, competition, done, score, measured.kpm, submission]);
+  }, [finished, endless, rankingLimit, mode, competition, done, score, measured.kpm, submission, correctKeys, mistakes]);
   const speedNow = playing ? performance.now() : 0;
   const recentCount = playing ? recentKeys.current.filter(time => time > speedNow - speedWindowMs).length : 0;
   const speedKpm = Math.round(windowKpm(recentCount, speedNow - startedAt.current));
