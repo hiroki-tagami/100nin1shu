@@ -14,12 +14,13 @@ db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
     competition TEXT NOT NULL, mode TEXT NOT NULL, setting INTEGER NOT NULL,
     name TEXT NOT NULL, completed INTEGER NOT NULL, score INTEGER NOT NULL,
     time REAL NOT NULL, peakKpm INTEGER NOT NULL, averageKpm INTEGER NOT NULL,
-    mistakes INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL
+    mistakes INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting);
   CREATE INDEX IF NOT EXISTS score_global ON records(score DESC);`);
-// 既存 DB に mistakes 列がない場合は追加する。
+// 既存 DB に mistakes / correct 列がない場合は追加する。
 try { db.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0'); } catch {}
+try { db.exec('ALTER TABLE records ADD COLUMN correct INTEGER NOT NULL DEFAULT 0'); } catch {}
 
 const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,150,300,600] };
 const modes = ['upper','lower','full','split','recall'];
@@ -27,13 +28,13 @@ const origins = new Set((process.env.RANKING_ORIGINS || 'http://localhost:8080,h
 const order = `ORDER BY completed DESC,
   CASE WHEN competition='target' OR (competition='hundred' AND completed=100) THEN time ELSE 0 END ASC,
   score DESC, date ASC, id ASC LIMIT 10`;
-const cols = 'id,competition,mode,setting,name,completed,score,time,peakKpm,averageKpm,mistakes,date';
+const cols = 'id,competition,mode,setting,name,completed,score,time,peakKpm,averageKpm,mistakes,correct,date';
 const exact = 'competition=? AND mode=? AND setting=?';
 const readBoard = db.prepare(`SELECT ${cols} FROM records WHERE ${exact} ${order}`);
 const readAll = db.prepare(`SELECT ${cols} FROM records WHERE competition=? AND mode=? ${order}`);
 const trimBoard = db.prepare(`DELETE FROM records WHERE ${exact} AND id NOT IN (SELECT id FROM records WHERE ${exact} ${order})`);
 const find = db.prepare('SELECT owner,competition,mode,setting FROM records WHERE id=?');
-const insert = db.prepare('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+const insert = db.prepare('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
 const rename = db.prepare('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?');
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 function board(competition, mode, limit, allowAll) {
@@ -56,10 +57,10 @@ function buildGlobal(whereParts) {
 
 function save(data) {
   if (!data || typeof data !== 'object') fail(400, '記録が不正です');
-  const {competition, mode, limit, id, token, revision, name, completed, score, time, peakKpm, averageKpm, mistakes} = data;
+  const {competition, mode, limit, id, token, revision, name, completed, score, time, peakKpm, averageKpm, mistakes, correct} = data;
   const group = board(competition, mode, limit, false);
   if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id) || typeof token !== 'string' ||
-      !/^[a-f0-9]{64}$/.test(token) || !integer(revision, 1000000) || !integer(mistakes, 1e7) ||
+      !/^[a-f0-9]{64}$/.test(token) || !integer(revision, 1000000) || !integer(mistakes, 1e7) || !integer(correct, 1e7) ||
       typeof name !== 'string' || !name.trim() || name.length > 12 || /[\u0000-\u001f\u007f]/u.test(name) ||
       !integer(completed, competition === 'fixed' ? 100000 : 100) || (competition === 'target' && completed !== limit) ||
       !integer(score, 1e9) || !Number.isFinite(time) || time <= 0 || !integer(peakKpm, 1e7) || !integer(averageKpm, 1e7)) fail(400, '記録が不正です');
@@ -72,7 +73,7 @@ function save(data) {
       // 得点・タイムは初回確定。遅れて届いた古い名前で上書きしない。
       rename.run(name.trim(), revision, id, revision);
     } else {
-      insert.run(id,owner,revision,...group,name.trim(),completed,score,time,peakKpm,averageKpm,mistakes,Date.now());
+      insert.run(id,owner,revision,...group,name.trim(),completed,score,time,peakKpm,averageKpm,mistakes,correct,Date.now());
     }
     trimBoard.run(...group,...group);
     const rows = readBoard.all(...group);

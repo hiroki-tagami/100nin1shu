@@ -1527,7 +1527,7 @@ function App() {
         id: randomHex(16), token: randomHex(32), date: Date.now(), name: '名無し',
         completed: done, score, time: elapsed.current,
         peakKpm: Math.round(peakKpm.current), averageKpm: measured.kpm,
-        mistakes,
+        mistakes, correct: correctKeys,
       };
     }
     const record = resultRow.current;
@@ -1537,11 +1537,11 @@ function App() {
     // 同じプレイには同じIDを使い、画面を離れても送信済みのリクエストは完了させる。
     rankingRequest(new URL(rankingEndpoint, window.location.href), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...record, ...submission, competition, mode, limit: rankingLimit }),
+      body: JSON.stringify({ ...record, ...submission, competition, mode, limit: rankingLimit, correct: record.correct }),
     }).then(rows => {
       if (!active) return;
       setRankings(rows);
-      setRecordStatus(rows.some(row => row.id === record.id) ? '共有ランキングに記録しました' : '今回はランキング圏外です');
+      setRecordStatus(rows.some(row => row.id === record.id) ? '総合ランキングに記録しました' : '今回はランキング圏外です');
     }).catch(() => {
       if (!active) return;
       setSaveFailed(true);
@@ -1684,7 +1684,7 @@ function App() {
             </div>}
           </>}<button className="restart" onClick={prepareRound} aria-keyshortcuts="Enter Escape Space">再挑戦の開始待ちへ（Enter / Esc / Space）</button></div>}
         {finished && !endless && resultId && rankings && <section className="result-ranking" aria-labelledby="result-rank-title">
-          <h3 id="result-rank-title">共有ランキング <small>TOP 10</small></h3>
+          <h3 id="result-rank-title">総合ランキング <small>TOP 10</small></h3>
           <p className="result-rules">{matchLabel}{classic && '・開始' + seconds + '秒'} ／ {level.label}</p>
           <p className="result-place"><span>今回の順位</span>
             {placement > 0 ? <strong>{placement}<small>位</small></strong> : <strong className="outside-top">圏外</strong>}
@@ -1694,7 +1694,7 @@ function App() {
         <div className="board-stats"><div><span>ミス</span><b>{mistakes}</b></div>{playing && <div><span>ミス率</span><b>{measured.missRate}%</b></div>}{playing && streak > 0 && <div><span>ノーミス連続</span><b>{streak}<small> 枚</small></b></div>}<div className="board-tip">{endless ? <>100首で練習終了。<br/>ランキング対象外の練習モード。</> : objective}</div></div></div>}
       {screen === 'settings' && <div className="setup-start"><p>{objective}<br/>{level.help}<br/>{endless ? '採点なしで100首を練習できます。途中でやめるときはEsc。' : <>{mode === 'recall'
             ? `ヒントなしは${level.points}点、ヒントを見た札は${levels.split.points}点。ノーミスでそれぞれ20％加点。`
-            : `1枚で${level.points}点。ノーミスならさらに${level.points / 5}点。`}<br/>札ごとの入力速度でも加点（100正打/分で基本点の10％、最大25％）。<br/>{extendTime && `${timeRule}各句ノーミスなら、${level.kpmPerBonusSecond}正打/分ごとにさらに＋1秒（最大＋${maxSpeedSeconds}秒）。${bothHalves ? `上下ともノーミスならさらに＋${cleanBonus}秒。` : ''}連続ノーミスは2枚目から＋1秒ずつ、最大＋${maxStreakBonus}秒。延長は残り${timeBonusCeiling}秒まで。超過1秒につき${pointsPerExcessSecond}点。`}</>}{!endless && <><br/>成績は「名無し」で共有ランキングに自動登録されます。</>}</p><button className="start-inline" type="submit" form="settings">挑戦をはじめる <span>→</span></button></div>}
+            : `1枚で${level.points}点。ノーミスならさらに${level.points / 5}点。`}<br/>札ごとの入力速度でも加点（100正打/分で基本点の10％、最大25％）。<br/>{extendTime && `${timeRule}各句ノーミスなら、${level.kpmPerBonusSecond}正打/分ごとにさらに＋1秒（最大＋${maxSpeedSeconds}秒）。${bothHalves ? `上下ともノーミスならさらに＋${cleanBonus}秒。` : ''}連続ノーミスは2枚目から＋1秒ずつ、最大＋${maxStreakBonus}秒。延長は残り${timeBonusCeiling}秒まで。超過1秒につき${pointsPerExcessSecond}点。`}</>}            {!endless && <><br/>成績は「名無し」で総合ランキングに自動登録されます。</>}</p><button className="start-inline" type="submit" form="settings">挑戦をはじめる <span>→</span></button></div>}
     </section>}
     {(screen === 'how' || screen === 'ranking') && <section className="lower-grid">{screen === 'how' ? <article id="how" className="how-card"><span className="section-label">HOW TO PLAY</span><h2>遊び方は、かんたん。</h2><div className="steps"><div><b>01</b><strong>スタート</strong><p>競技と出題方法を選んで<br/>挑戦をはじめよう。</p></div><div><b>02</b><strong>ローマ字入力</strong><p>表示された歌を<br/>そのまま打ち込む。</p></div><div><b>03</b><strong>記録に挑む</strong><p>同じ競技条件で<br/>枚数やタイムを競おう。</p></div></div></article> : <RankingScreen initialCompetition={competition} initialMode={mode} initialCards={cardTarget} initialSeconds={fixedSeconds}
         />}</section>}

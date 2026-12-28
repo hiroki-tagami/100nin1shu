@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [30, 60, 150, 300, 600] };
 const modes = ['upper', 'lower', 'full', 'split', 'recall'];
-const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, date';
+const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date';
 const condition = 'competition = ? AND mode = ? AND setting = ?';
 // 結果画面・条件別ランキング用：完走数、タイム、スコア順。
 const order = `ORDER BY completed DESC, CASE WHEN competition = 'target' OR
@@ -47,7 +47,7 @@ async function readRecord(request) {
   if (typeof row.id !== 'string' || !/^[0-9a-f]{32}$/.test(row.id) ||
       typeof row.token !== 'string' || !/^[0-9a-f]{64}$/.test(row.token) ||
       typeof row.name !== 'string' || !row.name.trim() || row.name.length > 12 || /[\u0000-\u001f\u007f]/u.test(row.name) ||
-      !integer(row.revision, 1e6) || !integer(row.mistakes, 1e7) || !integer(row.score, 1e9) ||
+      !integer(row.revision, 1e6) || !integer(row.mistakes, 1e7) || !integer(row.correct, 1e7) || !integer(row.score, 1e9) ||
       !Number.isFinite(row.time) || row.time <= 0 || !integer(row.completed, row.competition === 'fixed' ? 100000 : 100) ||
       (row.competition === 'target' && row.completed !== row.limit) ||
       !integer(row.peakKpm, 1e7) || !integer(row.averageKpm, 1e7)) throw new InputError(400, '記録が不正です');
@@ -64,17 +64,18 @@ export class Rankings extends DurableObject {
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL, competition TEXT NOT NULL,
       mode TEXT NOT NULL, setting INTEGER NOT NULL, name TEXT NOT NULL, completed INTEGER NOT NULL,
       score INTEGER NOT NULL, time REAL NOT NULL, peakKpm INTEGER NOT NULL, averageKpm INTEGER NOT NULL,
-      mistakes INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL
+      mistakes INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL
     )`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS score_global ON records(score DESC)');
-    this.migrateMistakes();
+    this.migrateColumns();
   }
-  migrateMistakes() {
-    // 既存テーブルに mistakes 列がない場合は追加する。
+  migrateColumns() {
+    // 既存テーブルに mistakes / correct 列がない場合は追加する。
     try {
       const columns = this.sql.exec("SELECT name FROM pragma_table_info('records')").toArray().map(r => r.name);
       if (!columns.includes('mistakes')) this.sql.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0');
+      if (!columns.includes('correct')) this.sql.exec('ALTER TABLE records ADD COLUMN correct INTEGER NOT NULL DEFAULT 0');
     } catch {
       // テーブルがまだ存在しない場合など、無視して後続の CREATE TABLE に任せる。
     }
@@ -103,8 +104,8 @@ export class Rankings extends DurableObject {
         this.sql.exec('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?',
           row.name.trim(), row.revision, row.id, row.revision);
       } else {
-        this.sql.exec('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', row.id, owner, row.revision, ...group,
-          row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, row.mistakes, Date.now());
+        this.sql.exec('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', row.id, owner, row.revision, ...group,
+          row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, row.mistakes, row.correct, Date.now());
         this.sql.exec(`DELETE FROM records WHERE ${condition} AND id NOT IN
           (SELECT id FROM records WHERE ${condition} ${order})`, ...group, ...group);
       }
