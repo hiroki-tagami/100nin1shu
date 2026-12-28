@@ -7,6 +7,7 @@ function ScoringGuide() {
   return (
     <div className="scoring-guide">
       <h3>点数の計算方法</h3>
+      {/* dl は「用語と説明」の組を並べるリストです。dt が用語、dd が説明です */}
       <dl>
         <dt>基本点</dt>
         <dd>1枚クリアで難易度に応じた点数。暗唱モードはヒントなしでより高得点。</dd>
@@ -21,7 +22,7 @@ function ScoringGuide() {
   );
 }
 
-/** 遊び方の3ステップ。 */
+/** 遊び方の3ステップ（競技を選ぶ → 難易度を選ぶ → 入力する）。 */
 function Steps() {
   return (
     <div className="steps">
@@ -41,11 +42,14 @@ function Steps() {
   );
 }
 
+/** 遊び方の説明カード全体。 */
 export function HowToPlay() {
   return (
+    // article は「それだけで完結する内容のまとまり」を表します
     <article id="how" className="how-card">
       <span className="section-label">HOW TO PLAY</span>
       <h2>遊び方は、かんたん。</h2>
+      {/* 3つの手順 → 点数の決まり の順に読めるように並べています */}
       <Steps />
       <ScoringGuide />
     </article>
