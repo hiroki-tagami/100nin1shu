@@ -235,22 +235,9 @@ export function useRound(options: Options) {
   function markMilestone(title: string, bonus: number, call: string, now: number,
     extra: { points?: number; speedPoints?: number; speedSeconds?: number } = {}) {
     const { points = 0, speedPoints = 0, speedSeconds = 0 } = extra;
-    let addedSeconds = 0;
-    let convertedPoints = 0;
-
-    if (setup.extendTime && bonus > 0) {
-      // 画面表示と同じ秒単位で配分します。開始時に60秒を超えていても締切は短縮しません。
-      const remainingBefore = Math.ceil((deadline.current - now) / 1000);
-      const result = allocateTimeBonus(remainingBefore, bonus);
-      addedSeconds = result.addedSeconds;
-      convertedPoints = result.convertedPoints;
-
-      if (addedSeconds > 0) {
-        deadline.current += addedSeconds * 1000;
-        if (soundOn && audioRef.current) playTimeBonusSound(audioRef.current);
-      }
-      setLeft(result.remaining);
-    }
+    const time = applyTimeBonus(now, bonus);
+    const addedSeconds = time.addedSeconds;
+    const convertedPoints = time.convertedPoints;
 
     const totalPoints = points + convertedPoints;
     if (totalPoints > 0) setScore(previous => previous + totalPoints);
@@ -262,6 +249,28 @@ export function useRound(options: Options) {
       speedSeconds: addedSpeedSeconds, convertedPoints, id: ++bonusId.current,
     });
     if (voiceOn) cheer(call);
+  }
+
+  /**
+   * 時間延長を適用します。延長できるのは100首モードだけです。
+   * 画面表示と同じ秒単位で配分し、開始時に60秒を超えていても締切は短縮しません。
+   */
+  function applyTimeBonus(now: number, bonus: number) {
+    if (bonus <= 0) return { addedSeconds: 0, convertedPoints: 0 };
+    if (!setup.extendTime) return { addedSeconds: 0, convertedPoints: 0 };
+
+    const remainingBefore = Math.ceil((deadline.current - now) / 1000);
+    const result = allocateTimeBonus(remainingBefore, bonus);
+    setLeft(result.remaining);
+    extendClock(result.addedSeconds);
+    return result;
+  }
+
+  /** 時計の締切を後ろへずらし、延長の効果音を鳴らします。 */
+  function extendClock(seconds: number) {
+    if (seconds <= 0) return;
+    deadline.current += seconds * 1000;
+    if (soundOn && audioRef.current) playTimeBonusSound(audioRef.current);
   }
 
   /** 句を打ち切ったときの処理。上の句なら下の句へ、最後なら次の札へ進みます。 */
