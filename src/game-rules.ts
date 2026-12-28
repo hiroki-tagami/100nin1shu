@@ -130,12 +130,12 @@ export const karutaPointsPerSecond = 10;
 /**
  * 盤面の札を描く方式。
  *
- *   1. 縦書き … 取り札に下の句を縦書きで組む（実際の札に一番近い）
- *   2. 札     … 読み札の画像だけを敷き、文字は重ねない
+ *   1. テキスト＋札 … 読み札の画像の上に、下の句を縦書きで重ねる
+ *   2. 札のみ       … 画像だけを見せ、文字は重ねない
  */
 export const karutaDisplayModes = [
-  { key: 'tategaki', label: '縦書きテキスト' },
-  { key: 'fuda', label: '札の画像' },
+  { key: 'tategaki', label: 'テキスト＋札' },
+  { key: 'fuda', label: '札のみ' },
 ] as const;
 
 /** 盤面の描き方のキー。 */
