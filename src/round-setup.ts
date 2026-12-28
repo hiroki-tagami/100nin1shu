@@ -1,4 +1,4 @@
-// 設定値から「今回のラウンドの条件」を組み立てるファイルです。
+// 設定値から「今回プレイする条件」を組み立てるファイルです。
 //
 // 画面には関係のない純粋な計算なので、条件の組み合わせを確かめやすくなっています。
 // たとえば「100首モードで持ち時間0秒なら採点なしの練習」といった判断はここに集めています。
@@ -7,7 +7,7 @@ import { competitions } from './game-rules';
 import type { Competition, VerseMode } from './game-rules';
 import { allPoems } from './poem-text';
 
-/** 1回のラウンドの条件。 */
+/** 1回のプレイの条件。 */
 export type RoundSetup = {
   competition: Competition;
   mode: VerseMode;
@@ -23,9 +23,9 @@ export type RoundSetup = {
   countdown: boolean;
   /** 時間延長のルールを使うか。 */
   extendTime: boolean;
-  /** ラウンドの制限時間（秒）。 */
+  /** プレイの制限時間（秒）。 */
   roundSeconds: number;
-  /** 1回のラウンドで使う札の枚数。 */
+  /** 1回のプレイで使う札の枚数。 */
   deckSize: number;
   /** ランキングに保存するときの「設定」値。 */
   rankingLimit: number;

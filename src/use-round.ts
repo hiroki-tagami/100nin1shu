@@ -1,4 +1,4 @@
-// 1回のラウンド（プレイ）の状態と進行をまとめたフックです。
+// 1回のプレイの状態と進行をまとめたフックです。
 //
 // このゲームの中心にある処理なので、いちばん長いファイルになっています。
 // ただし「入力 → 判定 → 加点 → 次の札」という流れを上から順に読めるようにし、
@@ -37,7 +37,7 @@ type Options = {
   boardRef: React.RefObject<HTMLDivElement | null>;
 };
 
-/** ラウンドの状態と操作をまとめて返します。 */
+/** プレイの状態と操作をまとめて返します。 */
 export function useRound(options: Options) {
   const { screen, setScreen, setup, mode, soundOn, voiceOn, audioRef, cardRef, boardRef } = options;
   const playing = screen === 'play';
@@ -98,13 +98,10 @@ export function useRound(options: Options) {
   const verse = boundary === null
     ? current.upper + ' ' + current.lower
     : half === 0 ? current.upper : current.lower;
-  const recallingLower = mode === 'recall' && half === 1;
-  const hiddenGuide = mode === 'recall' && (boundary === null || (recallingLower && !hintShown));
+  const recallingLower = isRecallingLower(mode, half);
+  const hiddenGuide = shouldHideGuide(mode, boundary, recallingLower, hintShown);
 
-  // 本文を何行表示するか。暗唱モードでは下の句を隠します。
-  let visibleLines: (0 | 1)[] = [half];
-  if (mode === 'full') visibleLines = [0, 1];
-  else if (recallingLower && !hintShown) visibleLines = [];
+  const visibleLines = linesToShow(mode, half, recallingLower, hintShown);
 
   // --- 画面外の準備 -------------------------------------------------------
   // 次の札の画像を先に読み込んでおきます。
@@ -172,7 +169,7 @@ export function useRound(options: Options) {
 
   // --- 操作 ---------------------------------------------------------------
 
-  /** ラウンドの記録をすべて消して初期状態に戻します。 */
+  /** 記録をすべて消して初期状態に戻します。 */
   function resetRound() {
     setMilestone(null);
     setStreak(0);
@@ -215,7 +212,7 @@ export function useRound(options: Options) {
     setScreen('play');
   }
 
-  /** ラウンドを終えて結果画面に移ります。 */
+  /** プレイを終えて結果画面に移ります。 */
   function finishAt(now: number) {
     elapsed.current = (now - startedAt.current) / 1000;
     setScreen('result');
@@ -242,7 +239,7 @@ export function useRound(options: Options) {
     let convertedPoints = 0;
 
     if (setup.extendTime && bonus > 0) {
-      // HUD と同じ秒単位で配分します。開始時に60秒を超えていても締切は短縮しません。
+      // 画面表示と同じ秒単位で配分します。開始時に60秒を超えていても締切は短縮しません。
       const remainingBefore = Math.ceil((deadline.current - now) / 1000);
       const result = allocateTimeBonus(remainingBefore, bonus);
       addedSeconds = result.addedSeconds;
@@ -273,7 +270,7 @@ export function useRound(options: Options) {
     halfStartedAt.current = now;
 
     // 上→下モードで上の句を打ち終えたら、下の句に切り替えます。
-    if (bothHalves && half === 0 && boundary !== null) {
+    if (isUpperHalfOfTwoPartPoem(bothHalves, half, boundary)) {
       completeUpperHalf(now, speedSeconds);
       return;
     }
@@ -413,7 +410,7 @@ export function useRound(options: Options) {
       event.preventDefault();
       return;
     }
-    if (event.key.length !== 1 || event.repeat) return;
+    if (!isTypingKey(event)) return;
 
     event.preventDefault();
     typeKey(event.key.toLowerCase());
@@ -430,7 +427,7 @@ export function useRound(options: Options) {
       return true;
     }
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return true;
-    return event.key.length !== 1 && event.key !== 'Escape' && event.key !== 'Enter';
+    return !isTypingKey(event) && !isControlKey(event.key);
   }
 
   /** 1文字ぶんの入力を判定します。 */
@@ -500,4 +497,44 @@ export function useRound(options: Options) {
     // 操作
     resetRound, prepareRound, begin, finishAt, showHint, markMilestone,
   };
+}
+
+// --- 条件を読みやすくする小さな関数 ---------------------------------------
+// if や && を重ねる代わりに、意味のある名前を付けて呼び出します。
+
+/** 暗唱モードで下の句を入力している途中か。 */
+function isRecallingLower(mode: VerseMode, half: number) {
+  return mode === 'recall' && half === 1;
+}
+
+/** ガイド（ローマ字のお手本）を隠すか。 */
+function shouldHideGuide(mode: VerseMode, boundary: number | null, recallingLower: boolean, hintShown: boolean) {
+  if (mode !== 'recall') return false;
+  if (boundary === null) return true; // 上の句と下の句の区切りが分からない札
+  return recallingLower && !hintShown;
+}
+
+/** 本文を何行表示するか。暗唱モードでは下の句を隠します。 */
+function linesToShow(mode: VerseMode, half: 0 | 1, recallingLower: boolean, hintShown: boolean): (0 | 1)[] {
+  if (mode === 'full') return [0, 1];
+  if (recallingLower && !hintShown) return [];
+  return [half];
+}
+
+/** 上→下モードの、まだ上の句を打っている段階か。 */
+function isUpperHalfOfTwoPartPoem(bothHalves: boolean, half: number, boundary: number | null) {
+  if (!bothHalves) return false;
+  if (boundary === null) return false;
+  return half === 0;
+}
+
+/** 文字入力として扱うキーか（修飾キーや特殊キーは除く）。 */
+function isTypingKey(event: KeyboardEvent) {
+  if (event.repeat) return false;
+  return event.key.length === 1;
+}
+
+/** ゲーム操作に使う特殊キーか。 */
+function isControlKey(key: string) {
+  return key === 'Escape' || key === 'Enter' || key === 'Backspace';
 }

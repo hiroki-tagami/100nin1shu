@@ -1,6 +1,6 @@
 // ランキング画面です。
 //
-// 「みんなの記録（サーバー）」と「この端末の以前の記録」の2つを切り替えて表示します。
+// 「みんなの記録（サーバー）」と「この端末の記録」の2つを切り替えて表示します。
 // 絞り込みの状態はこの画面の中だけで持ち、ゲームの設定は変更しません。
 
 import { useMemo, useState } from 'react';
@@ -33,7 +33,7 @@ function ArchiveToggle({ archive, onChange }: { archive: boolean; onChange: (arc
     <label className="archive-toggle">保存先
       <select value={archive ? 'old' : 'shared'} onChange={e => onChange(e.target.value === 'old')}>
         <option value="shared">みんなの記録</option>
-        <option value="old">この端末の以前の記録</option>
+        <option value="old">この端末の記録</option>
       </select>
     </label>
   );
@@ -70,7 +70,7 @@ function SharedRankingView({ onToggleArchive }: { onToggleArchive: (archive: boo
   );
 }
 
-// --- この端末の以前の記録 -------------------------------------------------
+// --- この端末の記録 -------------------------------------------------------
 
 /** 保存先キーの一覧から、記録のある「枚数・秒数」を取り出します。 */
 function recordedLimits(mode: VerseMode, competition: Competition, unit: string, max: number) {
@@ -146,7 +146,7 @@ function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, in
         )}
       </div>
       <RankingTable rows={rows} />
-      <div className="ranking-foot"><span>この端末の以前の記録</span><span>TOP 10</span></div>
+      <div className="ranking-foot"><span>この端末の記録</span><span>TOP 10</span></div>
     </article>
   );
 }

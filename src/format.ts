@@ -21,11 +21,19 @@ export function randomHex(bytes: number) {
   return Array.from(values, n => n.toString(16).padStart(2, '0')).join('');
 }
 
+/** 数値かどうかを調べます。 */
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number';
+}
+
 /**
  * 「1以上 max 以下の整数か」を判定する関数を作ります。
  * 保存された設定が壊れていないか確認するのに使います。
  */
 export function wholeNumberUpTo(max: number) {
-  return (value: unknown): value is number =>
-    typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max;
+  return (value: unknown): value is number => {
+    if (!isNumber(value)) return false;
+    if (!Number.isInteger(value)) return false;
+    return value >= 1 && value <= max;
+  };
 }

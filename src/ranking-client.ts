@@ -2,7 +2,7 @@
 //
 // 2種類のランキングを扱います。
 //  1. みんなの記録 … サーバー（ランキングAPI）に保存される、公開ランキング
-//  2. この端末の記録 … 以前のバージョンで localStorage に保存した記録
+//  2. この端末の記録 … ブラウザーの localStorage に保存した、自分だけの記録
 //
 // 通信の細かい設定（タイムアウトやヘッダー）はこのファイルだけに書きます。
 
@@ -60,7 +60,7 @@ export function fetchGlobalRanking(filters: RankingFilters) {
   return requestRanking(url);
 }
 
-/** ラウンドの結果をランキングに登録し、その条件の上位を返します。 */
+/** プレイ結果をランキングに登録し、その条件の上位を返します。 */
 export function submitRanking(payload: Record<string, unknown>) {
   return requestRanking(rankingUrl(), {
     method: 'POST',
@@ -71,7 +71,7 @@ export function submitRanking(payload: Record<string, unknown>) {
 
 // --- この端末の記録（localStorage） ---------------------------------------
 
-/** 難易度ごとの保存先キーを返します（旧バージョンとの互換のため）。 */
+/** 難易度ごとの保存先キーを返します。 */
 export function rankingKey(mode: VerseMode) {
   return mode === 'split' ? STORAGE_KEYS.legacyRanking : STORAGE_KEYS.legacyRanking + '-' + mode;
 }
