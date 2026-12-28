@@ -10,6 +10,7 @@ import { karutaReadSpeeds } from './game-rules';
 import type { KarutaReadSpeed } from './game-rules';
 import { alignPoem, allPoems, poemReading, upperReadingLength } from './poem-text';
 import type { Poem } from './poem-text';
+import type { PoemUnit } from './types';
 
 /**
  * 札の上の句と下の句の読みを、正しく切り分けます。
@@ -28,60 +29,9 @@ export function splitPhraseReadings(poem: Poem) {
   return { upper: whole.slice(0, boundary), lower: whole.slice(boundary) };
 }
 
-/** 読唱の1コマ。文字を1つ出す、または句の切れ目で間を置く、を表します。 */
-export type ReadStep = {
-  /** ここまでに表示する文字列（1コマ進むごとに増えていきます）。 */
-  text: string;
-  /** このコマを表示してから次へ進むまでの時間（ミリ秒）。 */
-  delayMs: number;
-};
-
 /** 読唱の速さの設定を取り出します。 */
 function speedSetting(speed: KarutaReadSpeed) {
   return karutaReadSpeeds.find(item => item.key === speed) ?? karutaReadSpeeds[1];
-}
-
-/**
- * 読み（かな）を、1文字ずつ表示するためのコマ列に変換します。
- *
- * 句の切れ目（元の読みの空白）では少し長く間を置きます。
- * 実際の読唱も「五・七・五」で区切って読まれるためです。
- */
-export function buildReadSteps(reading: string, speed: KarutaReadSpeed): ReadStep[] {
-  const setting = speedSetting(speed);
-
-  // 空白で句ごとに分けます（例：「あきの たの かりほの ...」）。
-  // 句の中の文字は1つずつ出していきます。
-  const phrases = reading.trim().split(/\s+/u);
-  const steps: ReadStep[] = [];
-  let shown = '';
-
-  for (const [phraseIndex, phrase] of phrases.entries()) {
-    for (const char of phrase) {
-      shown += char;
-      steps.push({ text: shown, delayMs: setting.charMs });
-    }
-    // 最後の句のあとは間を置かず、余韻として扱います。
-    if (phraseIndex < phrases.length - 1) {
-      steps.push({ text: shown, delayMs: setting.gapMs });
-    }
-  }
-
-  return steps;
-}
-
-/** 読唱が終わるまでのおおよその時間（ミリ秒）。 */
-export function readDurationMs(steps: ReadStep[]) {
-  return steps.reduce((total, step) => total + step.delayMs, 0);
-}
-
-/** 札の上の句を読むためのコマ列を作ります。 */
-export function poemReadSteps(no: number, speed: KarutaReadSpeed) {
-  const poem = allPoems.find(item => item.no === no);
-  if (!poem) return [];
-
-  // 上の句だけを読みます。下の句は読みません（取ったら読まれないのが本来の姿です）。
-  return buildReadSteps(splitPhraseReadings(poem).upper, speed);
 }
 
 /**
@@ -92,6 +42,114 @@ export function lowerReadingOf(no: number) {
   const poem = allPoems.find(item => item.no === no);
   if (!poem) return '';
   return splitPhraseReadings(poem).lower;
+}
+
+/** 札の1文字（漢字1文字、またはかな1文字）と、その読み。 */
+export type LowerUnit = {
+  /** 札に書かれている文字。 */
+  text: string;
+  /** その文字の読み（ひらがな）。 */
+  kana: string;
+};
+
+/** 読手が読む1区切り。文字・読みと、次へ進むまでの時間を持ちます。 */
+export type ReaderUnit = LowerUnit & {
+  /** この区切りを表示してから次へ進むまでの時間（ミリ秒）。 */
+  delayMs: number;
+};
+
+/**
+ * 句の切れ目（元の読みの空白）にあたるかな位置を集めます。
+ * alignPoem が返す位置は空白を取り除いた読みでの位置なので、それに合わせます。
+ */
+function phraseGapPositions(reading: string) {
+  const gaps = new Set<number>();
+  let kanaIndex = 0;
+  /** 空白の直後か。連続する空白で二重に数えないために使います。 */
+  let afterSpace = false;
+  for (const char of reading) {
+    if (/\s/u.test(char)) {
+      if (!afterSpace) gaps.add(kanaIndex);
+      afterSpace = true;
+      continue;
+    }
+    afterSpace = false;
+    kanaIndex += 1;
+  }
+  return gaps;
+}
+
+/**
+ * 本文と読みの対応（PoemUnit）を、文字と読みの組に変換します。
+ * PoemUnit は読みの位置（何文字目から何文字目か）を持つので、
+ * 空白を除いた読みからその範囲を切り出します。
+ */
+function toUnits(poem: Poem, units: PoemUnit[] | undefined): LowerUnit[] {
+  if (!units?.length) return [];
+  const kana = poemReading(poem);
+  return units
+    // 空白は札に書かれず読まれもしないので除きます。
+    .filter(unit => unit.text.trim())
+    .map(unit => ({ text: unit.text, kana: kana.slice(unit.start, unit.end) }))
+    .filter(unit => unit.kana);
+}
+
+/**
+ * 上の句を「札に書かれた文字」と「読み」の組に分けます。
+ * 読手の欄に、ひらがなだけでなく漢字も出すために使います。
+ */
+export function upperUnitsOf(no: number): LowerUnit[] {
+  const poem = allPoems.find(item => item.no === no);
+  if (!poem) return [];
+
+  const lines = alignPoem(poem.upper, poem.lower, poem.reading);
+  if (!lines) {
+    // 対応が取れない札は、読みを1文字ずつ並べるだけにします。
+    return Array.from(splitPhraseReadings(poem).upper.replace(/\s+/gu, '')).map(text => ({ text, kana: text }));
+  }
+  return toUnits(poem, lines[0]);
+}
+
+/**
+ * 読手の読唱を、漢字つきの1区切りずつに分けます。
+ * 読みの長さに応じて時間を割り当て、句の切れ目では少し間を置きます。
+ */
+export function poemReadUnits(no: number, speed: KarutaReadSpeed): ReaderUnit[] {
+  const poem = allPoems.find(item => item.no === no);
+  if (!poem) return [];
+
+  const setting = speedSetting(speed);
+  const gaps = phraseGapPositions(poem.reading);
+  const units = upperUnitsOf(no);
+
+  const steps: ReaderUnit[] = [];
+  let position = 0;
+  for (const unit of units) {
+    position += unit.kana.length;
+    // 句の切れ目のときだけ、読唱の間を長く取ります。
+    const delayMs = unit.kana.length * setting.charMs + (gaps.has(position) ? setting.gapMs : 0);
+    steps.push({ ...unit, delayMs });
+  }
+  return steps;
+}
+
+/**
+ * 札の下の句を「本文の文字」と「かなの読み」の組に分けます。
+ *
+ * 取り札に漢字を出し、その下にルビ（読み）を添えるために使います。
+ * alignPoem が本文と読みの対応を返すので、それを下の句のぶんだけ取り出します。
+ * 対応が取れない札では、漢字を出さずに読みだけを返します。
+ */
+export function lowerUnitsOf(no: number): LowerUnit[] {
+  const poem = allPoems.find(item => item.no === no);
+  if (!poem) return [];
+
+  const lines = alignPoem(poem.upper, poem.lower, poem.reading);
+  if (!lines) {
+    // 対応が取れないときは、読みを1文字ずつ並べるだけにします。
+    return Array.from(splitPhraseReadings(poem).lower.replace(/\s+/gu, '')).map(text => ({ text, kana: text }));
+  }
+  return toUnits(poem, lines[1]);
 }
 /** 札の並びを無作為に入れ替えます（Fisher–Yates 法）。 */
 function shuffled<T>(source: readonly T[]) {

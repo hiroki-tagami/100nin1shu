@@ -473,15 +473,19 @@ export function App() {
                     matchedNos={karutaRound.matches.map(match => match.no)}
                     doneKanaOf={no => karutaRound.matches.find(match => match.no === no)?.doneKana ?? 0}
                     idleBoard={karutaRound.typed.length === 0}
-                    readText={karutaRound.readText}
+                    readUnits={karutaRound.readUnits}
                     readFinished={karutaRound.readFinished}
                     readProgress={karutaRound.readProgress}
                     readingNo={karutaRound.readingNo}
+                    mistakes={karutaRound.mistakes}
+                    missRate={karutaRound.measured.missRate}
                   />
 
                   {/* 読まれた下の句を打つ欄。札を選ぶ操作はなく、最初から打てます */}
                   <KarutaAnswer
                     typed={karutaRound.typed}
+                    lowerUnits={karutaRound.activeLowerUnits}
+                    doneKana={karutaRound.activeDoneKana}
                     nextKeys={karutaRound.nextKeys}
                     hintOn={karutaRound.hintOn}
                     progress={karutaRound.progress}

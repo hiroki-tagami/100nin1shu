@@ -8,9 +8,18 @@
 // そのまま分かってしまい、札を探す遊びがなくなるためです。
 // 分からないときは Enter を押すと、次の1音だけをヒントとして出します。
 
+import type { LowerUnit } from '../karuta-reader';
+
 type Props = {
   /** 打っている文字列。 */
   typed: string;
+  /**
+   * いま打っている札の下の句（漢字と読み）。
+   * 打ち終えた音の数までを使って、見出しにルビ付きで出します。
+   */
+  lowerUnits: LowerUnit[];
+  /** 打ち終えた音の数。見出しの色分けに使います。 */
+  doneKana: number;
   /** 次に打つ1音のローマ字（Enter で表示します）。 */
   nextKeys: string;
   /** ヒントを表示しているか。 */
@@ -25,16 +34,47 @@ type Props = {
   matchCount: number;
 };
 
+/**
+ * いま打っている下の句を、漢字とルビで並べます。
+ * 打ち終えた音までを金色にし、どこまで進んだかを見出しでも分かるようにします。
+ */
+function Phrase({ units, doneKana }: { units: LowerUnit[]; doneKana: number }) {
+  /** いま何音目まで打ち終えたか。 */
+  let counted = 0;
+  return (
+    <ruby className="karuta-answer-poem" aria-label={units.map(unit => unit.kana).join('')}>
+      {units.map((unit, index) => {
+        const done = counted < doneKana;
+        counted += unit.kana.length;
+        return (
+          <span key={index} className={done ? 'is-done' : undefined}>
+            <ruby>
+              {unit.text}
+              {unit.text !== unit.kana && <rt>{unit.kana}</rt>}
+            </ruby>
+          </span>
+        );
+      })}
+    </ruby>
+  );
+}
+
 /** 下の句を打つ欄。 */
-export function KarutaAnswer({ typed, nextKeys, hintOn, progress, showMiss, judgement, matchCount }: Props) {
+export function KarutaAnswer(props: Props) {
+  const { typed, nextKeys, hintOn, progress, showMiss, judgement, matchCount, lowerUnits, doneKana } = props;
   return (
     <div className="karuta-answer">
       <div className="karuta-answer-head">
-        <span>
-          {matchCount > 1
-            ? `下の句を打つ（候補 ${matchCount} 枚）`
-            : '下の句を打つ'}
-        </span>
+        {/* 打っている間は、どの下の句を打っているかを漢字で出します */}
+        {lowerUnits.length > 0 ? (
+          <Phrase units={lowerUnits} doneKana={doneKana} />
+        ) : (
+          <span>
+            {matchCount > 1
+              ? `下の句を打つ（候補 ${matchCount} 枚）`
+              : '下の句を打つ'}
+          </span>
+        )}
         <span>{progress}%</span>
       </div>
 

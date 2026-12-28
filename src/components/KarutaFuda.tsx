@@ -10,31 +10,47 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { acquireCardImage, cardArtwork } from '../poem-cards';
-import { lowerReadingOf } from '../karuta-reader';
+import { lowerUnitsOf } from '../karuta-reader';
+import type { LowerUnit } from '../karuta-reader';
 import type { KarutaDisplayMode } from '../game-rules';
 import type { Poem } from '../poem-text';
 
-/** 下の句を2列に割った結果。 */
-type SplitLower = { first: string; second: string };
-
 /** 文字の表示状態。打ち終わった・いま打つ・まだ打たない、の3つです。 */
 type CharState = 'done' | 'current' | 'ahead';
+
+/** 下の句を2列に割った結果。 */
+type SplitLower = { first: LowerUnit[]; second: LowerUnit[] };
 
 /**
  * 下の句を2列に分けます。
  *
  * 本物の取り札は下の句（七・七の14音）を2行に組んでいます。
- * 歌によって音数が多少前後するため、7音に一番近い位置で切ります。
+ * 1文字が1音とは限らない（「衣」は「ころも」の3音）ため、
+ * 音数が半分に近づく位置で切ります。
  */
-export function splitLower(lowerReading: string): SplitLower {
-  const text = lowerReading.replace(/\s+/gu, '');
-  if (!text) return { first: '', second: '' };
+export function splitLower(units: LowerUnit[]): SplitLower {
+  if (!units.length) return { first: [], second: [] };
 
-  // 7音を目安に、文字数の半分と7音のうち短いほうを採用します。
-  const target = Math.min(7, Math.floor(text.length / 2));
-  const splitAt = Math.max(1, Math.min(target, text.length - 1));
+  /** 下の句の音数。 */
+  const totalKana = units.reduce((sum, unit) => sum + unit.kana.length, 0);
+  /** 半分の音数。ここを目安に2列へ分けます。 */
+  const half = totalKana / 2;
 
-  return { first: text.slice(0, splitAt), second: text.slice(splitAt) };
+  /** いま数えている音数。 */
+  let counted = 0;
+  /** 半分に一番近い切れ目。 */
+  let splitAt = 1;
+  let closest = Infinity;
+  units.forEach((unit, index) => {
+    counted += unit.kana.length;
+    const distance = Math.abs(counted - half);
+    if (distance < closest) {
+      closest = distance;
+      splitAt = index + 1;
+    }
+  });
+
+  return { first: units.slice(0, splitAt), second: units.slice(splitAt) };
 }
 
 /** 1文字ぶんの状態を決めます。 */
@@ -46,21 +62,29 @@ function stateAt(position: number, completed: number): CharState {
 
 /**
  * 札の文字を1文字ずつ並べます。
- * 打ち終えたかなの数（completed）までを色分けし、いま打つ文字を強調します。
- * かなは「きゃ」のように2文字で1音のこともあるため、文字数ではなく音数で数えます。
+ *
+ * 打ち終えた音の数（completed）までを色分けし、いま打つ文字を強調します。
+ * 漢字には読み（ルビ）を下に添えます。
  */
 function Columns({ lower, completed }: { lower: SplitLower; completed: number }) {
-  /** 後半の列が始まる位置。前半の文字数を足した場所です。 */
-  const secondStart = Array.from(lower.first).length;
+  /** 後半の列の先頭が、下の句の何音目から始まるか。 */
+  const secondStart = lower.first.reduce((sum, unit) => sum + unit.kana.length, 0);
 
   /** 1列ぶんを、1文字ずつ色分けして描きます。 */
-  function column(text: string, startAt: number) {
+  function column(units: LowerUnit[], startAt: number) {
+    /** この列のなかで、いま何音目まで打ち終えたか。 */
+    let counted = startAt;
     return (
       <span className="karuta-column">
-        {Array.from(text).map((char, i) => {
-          const state = stateAt(startAt + i, completed);
+        {units.map((unit, index) => {
+          const state = stateAt(counted, completed);
+          counted += unit.kana.length;
           return (
-            <span key={i} className={'karuta-char is-' + state}>{char}</span>
+            // 漢字にはルビを添えます。かなだけの文字はルビを出しません。
+            <ruby key={index} className={'karuta-char is-' + state}>
+              {unit.text}
+              {unit.text !== unit.kana && <rt>{unit.kana}</rt>}
+            </ruby>
           );
         })}
       </span>
@@ -145,7 +169,7 @@ type Props = {
 /** 競技かるたの取り札1枚。 */
 export function KarutaFuda({ poem, display, taken, matched, completed, idleBoard }: Props) {
   /** 下の句を2列に割ったもの。 */
-  const lower = useMemo(() => splitLower(lowerReadingOf(poem.no)), [poem.no]);
+  const lower = useMemo(() => splitLower(lowerUnitsOf(poem.no)), [poem.no]);
 
   // まだ何も打っていないときは、どの札も薄くしません。
   const dimmed = !idleBoard && !matched;

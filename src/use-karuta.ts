@@ -16,7 +16,8 @@ import {
   karutaJudgeHoldMs, karutaMistakeHoldMs, karutaPointsPerCard, karutaPointsPerSecond, speedWindowMs,
 } from './game-rules';
 import type { KarutaReadSpeed } from './game-rules';
-import { drawCards, lowerReadingOf, poemReadSteps, readingOrder } from './karuta-reader';
+import { drawCards, lowerReadingOf, lowerUnitsOf, poemReadUnits, readingOrder } from './karuta-reader';
+import type { LowerUnit, ReaderUnit } from './karuta-reader';
 import { allPoems } from './poem-text';
 import { compileReading, completedKana } from './roman-guide';
 import { typingMetrics, windowKpm } from './scoring';
@@ -93,16 +94,19 @@ export function useKaruta(options: Options) {
   const [taken, setTaken] = useState<number[]>([]);
 
   // --- 読唱 ---------------------------------------------------------------
-  /** 読手が表示している文字列。 */
-  const [readText, setReadText] = useState('');
+  /**
+   * 読手が読み終えた区切り（漢字＋読み）。
+   * ひらがなだけでなく漢字も出したいので、文字列ではなく組で持ちます。
+   */
+  const [readUnits, setReadUnits] = useState<LowerUnit[]>([]);
   /** 読唱が終わったか。 */
   const [readFinished, setReadFinished] = useState(false);
   /** 読唱の進み具合（0〜1）。 */
   const [readProgress, setReadProgress] = useState(0);
   /** いま読んでいる札の番号。 */
   const [readingNo, setReadingNo] = useState<number | null>(null);
-  /** 読唱のコマ（1文字ずつ出すための予定表）。 */
-  const steps = useRef<{ text: string; delayMs: number }[]>([]);
+  /** 読唱のコマ（文字と読みを、時間を空けて出すための予定表）。 */
+  const steps = useRef<ReaderUnit[]>([]);
   /** 読唱のタイマー。片づけに使います。 */
   const readTimer = useRef<number | null>(null);
   /** 次の札へ進む予約。正解した直後に待つ時間を、片づけられるように保持します。 */
@@ -196,6 +200,17 @@ export function useKaruta(options: Options) {
    * 下の句のお手本を最初から出すと、読まれた歌がどれか分かってしまうためです。
    * 「し」の途中（s まで打った）など、打ちかけの音は残りのキーを返します。
    */
+  /**
+   * いま打っている札の下の句（漢字と読み）。
+   * 「下の句を打つ」の見出しに、ルビ付きで出すために使います。
+   */
+  const activeLowerUnits = useMemo(
+    () => (active ? lowerUnitsOf(active.no) : []),
+    [active?.no],
+  );
+  /** いま打っている札で、打ち終えた音の数。見出しの色分けに使います。 */
+  const activeDoneKana = active ? active.doneKana : 0;
+
   const nextKeys = useMemo(() => {
     if (!active) return '';
     let rest = typed.length;
@@ -211,7 +226,7 @@ export function useKaruta(options: Options) {
   function finishReading() {
     if (readTimer.current !== null) window.clearTimeout(readTimer.current);
     readTimer.current = null;
-    setReadText(steps.current.map(step => step.text).pop() ?? '');
+    setReadUnits(steps.current);
     setReadProgress(1);
     setReadFinished(true);
   }
@@ -224,10 +239,10 @@ export function useKaruta(options: Options) {
       readTimer.current = null;
     }
 
-    const built = poemReadSteps(no, readSpeed);
+    const built = poemReadUnits(no, readSpeed);
     steps.current = built;
     setReadingNo(no);
-    setReadText('');
+    setReadUnits([]);
     setReadFinished(false);
     setReadProgress(0);
 
@@ -247,7 +262,8 @@ export function useKaruta(options: Options) {
         return;
       }
       const step = built[index];
-      setReadText(step.text);
+      // i 文字目までは読み終えた、という形で少しずつ増やします。
+      setReadUnits(built.slice(0, index + 1));
       elapsedMs += step.delayMs;
       setReadProgress(total > 0 ? elapsedMs / total : 1);
       index += 1;
@@ -562,10 +578,10 @@ export function useKaruta(options: Options) {
     // 盤面
     cards, remaining, taken,
     // 読唱
-    readText, readFinished, readProgress, readingNo,
+    readUnits, readFinished, readProgress, readingNo,
     // 入力
     typed, judgement, showMiss,
-    matches, nextKeys, hintOn, progress,
+    matches, nextKeys, hintOn, progress, activeLowerUnits, activeDoneKana,
     // 成績
     done: taken.length, mistakes, correctKeys, measured, peakKpm, speedKpm,
     liveSeconds, left, elapsed, score,

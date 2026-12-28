@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { KarutaFuda } from './KarutaFuda';
 import type { KarutaDisplayMode } from '../game-rules';
+import type { LowerUnit } from '../karuta-reader';
 import type { Poem } from '../poem-text';
 
 type Props = {
@@ -24,8 +25,12 @@ type Props = {
   doneKanaOf: (no: number) => number;
   /** 入力がまだ空か。true の間は全札を普通に表示します。 */
   idleBoard: boolean;
-  /** 読手がいま表示している文字列。 */
-  readText: string;
+  /** 読手が読み終えた区切り（漢字とその読み）。 */
+  readUnits: LowerUnit[];
+  /** ミスした回数。 */
+  mistakes: number;
+  /** ミス率（%）。「3.2」のような文字列で受け取ります。 */
+  missRate: string;
   /** 読唱が終わったか。 */
   readFinished: boolean;
   /** 読唱の進み具合（0〜1）。 */
@@ -53,6 +58,25 @@ export function splitIntoRows(count: number, rowCount = 3) {
 const CARD_RATIO = 74 / 53;
 
 /**
+ * 盤面より下に並ぶもの（入力欄・成績・フッター）の高さを合計します。
+ * まだ描かれていないときは、おおよその値で見積もります。
+ */
+function heightBelowBoard() {
+  /** 盤面の下に置く要素と、その間隔の目安。 */
+  const parts: [selector: string, fallback: number][] = [
+    ['.karuta-answer', 160],
+    ['.play-board > .board-stats', 34],
+    ['footer', 40],
+  ];
+  return parts.reduce((total, [selector, fallback]) => {
+    const element = document.querySelector(selector);
+    const height = element?.getBoundingClientRect().height ?? fallback;
+    // 要素どうしの余白（8px 程度）も足しておきます。
+    return total + height + 8;
+  }, 0);
+}
+
+/**
  * 盤面の大きさから、段数と1枚の寸法を決めます。
  *
  * 札は縦長なので、段を増やすほど1枚が小さくなり、文字が読めなくなります。
@@ -60,13 +84,19 @@ const CARD_RATIO = 74 / 53;
  * 「その段数で最大の札を作ったとき、縦横ともに収まるか」を確かめ、
  * いちばん大きく表示できる段数を選びます。
  */
+/** 札1枚の幅の下限・上限。小さすぎると読めず、大きすぎると画面に収まりません。 */
+const CARD_MIN_WIDTH = 34;
+const CARD_MAX_WIDTH = 150;
+
 export function layoutBoard(count: number, width: number, height: number) {
   let best = { rows: 1, columns: count, cardWidth: 0, cardHeight: 0 };
 
   for (let rows = 1; rows <= Math.min(5, count); rows++) {
     const columns = Math.ceil(count / rows);
     // 一段に並ぶ枚数と段数から、札1枚の幅を決めます。
-    const cardWidth = Math.min(width / columns, height / rows / CARD_RATIO);
+    // 上限を先に掛けておかないと、実際には大きくならない段を「大きい」と
+    // 誤って判断してしまいます（上限に達した段どうしを比べるため）。
+    const cardWidth = Math.min(width / columns, height / rows / CARD_RATIO, CARD_MAX_WIDTH);
     const cardHeight = cardWidth * CARD_RATIO;
     // その段数では収まらないなら、この段数は使えません。
     if (cardHeight * rows > height) continue;
@@ -75,15 +105,26 @@ export function layoutBoard(count: number, width: number, height: number) {
   }
 
   // 幅が極端に小さくなる場合（枚数が多く画面が低い）は、下限を設けます。
-  return { ...best, cardWidth: Math.max(34, Math.min(150, best.cardWidth)) };
+  return { ...best, cardWidth: Math.max(CARD_MIN_WIDTH, best.cardWidth) };
 }
 
-/** 読手の欄。競技かるたの読み上げを再現します。 */
-function ReaderPanel({ readText, readFinished, readProgress, readingNo }: {
-  readText: string;
+/**
+ * 読手の欄。競技かるたの読み上げを再現します。
+ *
+ * 実際の読唱は耳で聞きますが、このゲームでは文字で出します。
+ * ひらがなだけだと歌が見つけにくいので、漢字の上に読み（ルビ）を添えます。
+ * ミス・ミス率は、右側の余白にまとめて出します。
+ */
+function ReaderPanel({ readUnits, readFinished, readProgress, readingNo, mistakes, missRate }: {
+  /** 読み終えた区切り（漢字とその読み）。 */
+  readUnits: LowerUnit[];
   readFinished: boolean;
   readProgress: number;
   readingNo: number | null;
+  /** ミスした回数。 */
+  mistakes: number;
+  /** ミス率（%）。「3.2」のような文字列で受け取ります。 */
+  missRate: string;
 }) {
   return (
     // role="status" で、文字が増えるたびに読み上げソフトへ伝えます
@@ -93,8 +134,26 @@ function ReaderPanel({ readText, readFinished, readProgress, readingNo }: {
         {readingNo !== null && <span className="karuta-reader-no">第 {readingNo} 首</span>}
       </div>
 
-      {/* 読み上げている文字。一文字ずつ増えていきます */}
-      <p className="karuta-reader-text">{readText || '\u00a0'}</p>
+      <div className="karuta-reader-body">
+        {/* 読み上げている文字。一文字ずつ増えていきます */}
+        <p className="karuta-reader-text">
+          {readUnits.length === 0
+            ? '\u00a0'
+            : readUnits.map((unit, index) => (
+                // 漢字にはルビを添えます。ひらがなだけの区切りはそのまま出します。
+                <ruby key={index}>
+                  {unit.text}
+                  {unit.text !== unit.kana && <rt>{unit.kana}</rt>}
+                </ruby>
+              ))}
+        </p>
+
+        {/* ミス・ミス率。読み手の文字が短く、右側が空くのでそこへ置きます */}
+        <dl className="karuta-miss-stats">
+          <div><dt>ミス</dt><dd>{mistakes}</dd></div>
+          <div><dt>ミス率</dt><dd>{missRate}%</dd></div>
+        </dl>
+      </div>
 
       {/* 読唱の進み具合 */}
       <span className="karuta-reader-track" aria-hidden="true">
@@ -120,12 +179,30 @@ export function KarutaBoard(props: Props) {
       if (!element) return;
       const rect = element.getBoundingClientRect();
       // 盤面の上端から画面の下端までを、札を並べられる高さとします。
+      //
+      // ただし盤面の下には「下の句を打つ欄」「成績」「フッター」が並びます。
+      // その高さぶんを引いておかないと、画面からはみ出して
+      // スクロールしないと全体が見えなくなります。
       const top = rect.top;
-      const height = Math.max(200, window.innerHeight - top - 8);
+      const height = Math.max(180, window.innerHeight - top - heightBelowBoard());
       const width = Math.max(160, Math.min(rect.width || window.innerWidth, 1120) - 24);
       const layout = layoutBoard(cards.length, width, height);
       setRowCount(layout.rows);
       setCardWidth(layout.cardWidth);
+
+      /*
+       * 段数が決まると、札の高さが変わって盤面の下の要素が上下に動きます。
+       * その結果、使える高さも変わるので、描き直したあとにもう一度だけ測ります。
+       * 収まらないままになるのを防ぐため、高さは少し余裕を残します。
+       */
+      requestAnimationFrame(() => {
+        const refitHeight = Math.max(180,
+          window.innerHeight - element.getBoundingClientRect().top - heightBelowBoard() - 6);
+        const next = layoutBoard(cards.length, width, refitHeight);
+        if (next.rows === layout.rows && next.cardWidth === layout.cardWidth) return;
+        setRowCount(next.rows);
+        setCardWidth(next.cardWidth);
+      });
     }
 
     measure();
@@ -147,8 +224,9 @@ export function KarutaBoard(props: Props) {
 
   return (
     <div className="karuta-board">
-      <ReaderPanel readText={props.readText} readFinished={props.readFinished}
-                   readProgress={props.readProgress} readingNo={props.readingNo} />
+      <ReaderPanel readUnits={props.readUnits} readFinished={props.readFinished}
+                   readProgress={props.readProgress} readingNo={props.readingNo}
+                   mistakes={props.mistakes} missRate={props.missRate} />
 
       {/* 画面の高さに合わせた段の札。並び順は prepareRound で無作為に決めています */}
       <div ref={fieldRef} className={'karuta-field display-' + display}
