@@ -4,8 +4,9 @@
 // 最後まで打ち切って初めて合っているかどうかが分かります。
 // どの札に打っているかは盤面の色で分かるので、ここではガイドだけを出します。
 //
-// ローマ字のお手本は「打ち始めてから」出します。最初から出すと、読まれた歌の
+// ローマ字のお手本（ガイド）は「打ち始めてから」出します。最初から出すと、読まれた歌の
 // 下の句がそのまま分かってしまい、札を探す遊びがなくなるためです。
+// ガイドの配色と操作のヒントは、ほかのモードと同じ部品・同じクラスを使います。
 
 import { ReadingLane } from './ReadingLane';
 import type { GuidePart } from '../types';
@@ -87,9 +88,10 @@ export function KarutaAnswer(props: Props) {
         </p>
       )}
 
+      {/* 操作のヒント。ほかのモードと同じ形（.keyboard-hint）で出します */}
       {judgement === null && (
-        <p className="karuta-answer-hint">
-          読み終わりを待たずに打てます。<kbd>Backspace</kbd> で取消　<kbd>Esc</kbd> で開始待ちに戻る
+        <p className="keyboard-hint">
+          <kbd>Backspace</kbd> で取消　<kbd>Esc</kbd> で開始待ちに戻る
         </p>
       )}
     </div>

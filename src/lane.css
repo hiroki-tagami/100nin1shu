@@ -662,15 +662,34 @@
   .karuta-answer-poem .is-done { color:#f0cd85; }
 
   /* 打ち始める前の案内。打った文字は出さず、ガイドとバーだけを見せます */
-  .karuta-answer-wait { margin:4px 0 2px; color:#8b9c92; font-size:12px; }
+  .karuta-answer-wait { margin:4px 0 2px; color:#8b9c92; font-size:12px; text-align:center; }
   /*
    * 入力欄の中のローマ字ガイド。
-   * 画面全体のガイドより小さくして、入力欄が縦に伸びないようにします。
+   *
+   * 見た目（配色・文字の大きさ・ミスの枠・ミスの札）は、ほかのモードが使う
+   * .reading-lane のままにします。ここで変えるのは、画面の高さを札に回すための
+   * 余白の詰め方だけです。暗い入力欄の中でも「打った文字・次に打つ文字・
+   * これからの文字」がはっきり読めるよう、和紙色の帯をそのまま活かします。
    */
-  .karuta-answer .reading-lane { margin:0; padding:2px 0; min-height:0;
-    border-block:0; background:none; font-size:clamp(15px,1.9vw,22px); line-height:1.5; }
-  .karuta-answer .typing-track { margin:6px 0 0; }
-  .karuta-answer-hint { margin:8px 0 0; color:#8b9c92; font-size:10px; }
+  .karuta-answer .reading-lane {
+    /* ほかのモードと同じ「ミス」の札が、入力欄の外へはみ出さないようにします */
+    position:relative;
+    margin:0; padding:1px 0; min-height:0; border-radius:2px;
+    font-size:clamp(19px,2.3vw,27px); line-height:1.5;
+  }
+  /*
+   * 進み具合のバー。
+   * ほかのモードは和紙色の枠の上に置くため灰色のバーですが、ここは暗い背景なので
+   * 溝を沈んだ緑にし、伸びる部分はガイドの「次に打つ文字」と同じ金色にします。
+   */
+  .karuta-answer .typing-track { height:3px; margin:6px 0 0; background:#2f4239; }
+  .karuta-answer .typing-track span { background:#d8b271; }
+  /*
+   * 操作のヒント。
+   * 文字の大きさ・色・kbd の見た目は .keyboard-hint（ほかのモードと同じ）に任せ、
+   * ここでは入力欄に収まるよう余白だけを詰めます。
+   */
+  .karuta-answer .keyboard-hint { margin:6px 0 0; }
 
 
   /* 判定の表示 */
