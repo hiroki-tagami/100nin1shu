@@ -4,7 +4,7 @@
 // 絞り込みの状態はこの画面の中だけで持ち、ゲームの設定は変更しません。
 
 import { useMemo, useState } from 'react';
-import { cardChoices, timeChoices } from '../game-rules';
+import { cardChoices, rankingTopCount, resultTopCount, timeChoices } from '../game-rules';
 import type { Competition, VerseMode } from '../game-rules';
 import { allPoems } from '../poem-text';
 import { competitionKey, rankingKey, readLocalRankings } from '../ranking-client';
@@ -65,7 +65,7 @@ function SharedRankingView({ onToggleArchive }: { onToggleArchive: (archive: boo
                        onChange={value => setFilters(previous => ({ ...previous, limit: value }))} />
       </div>
       <SharedRanking filters={filters} />
-      <div className="ranking-foot"><span>みんなの記録</span><span>TOP 100</span></div>
+      <div className="ranking-foot"><span>みんなの記録</span><span>TOP {rankingTopCount}</span></div>
     </article>
   );
 }
@@ -146,7 +146,7 @@ function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, in
         )}
       </div>
       <RankingTable rows={rows} />
-      <div className="ranking-foot"><span>この端末の記録</span><span>TOP 10</span></div>
+      <div className="ranking-foot"><span>この端末の記録</span><span>TOP {resultTopCount}</span></div>
     </article>
   );
 }

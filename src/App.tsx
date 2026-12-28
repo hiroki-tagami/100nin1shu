@@ -11,6 +11,7 @@ import {
   firstMode,
   levels,
   nameMaxLength,
+  resultTopCount,
   timeChoices,
   verseModes,
 } from './game-rules';
@@ -348,7 +349,7 @@ export function App() {
 
               {finished && !setup.endless && resultId && submission.rows && (
                 <section className="result-ranking" aria-labelledby="result-rank-title">
-                  <h3 id="result-rank-title">総合ランキング <small>TOP 10</small></h3>
+                  <h3 id="result-rank-title">総合ランキング <small>TOP {resultTopCount}</small></h3>
                   <p className="result-rules">
                     {setup.matchLabel}{setup.classic && '・開始' + seconds + '秒'} ／ {level.label}
                   </p>

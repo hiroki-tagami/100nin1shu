@@ -5,13 +5,11 @@
 
 import {
   cleanBonusRate,
-  levels,
   pointsPerExcessSecond,
   speedBonusCapKpm,
   speedWindowMs,
   timeBonusCeiling,
 } from './game-rules';
-import type { VerseMode } from './game-rules';
 
 /** 1回のプレイで測ったタイピング成績。 */
 export type TypingMetrics = {
@@ -45,12 +43,6 @@ export function windowKpm(count: number, elapsedMs: number) {
   return windowMs > 0 ? count * 60000 / windowMs : 0;
 }
 
-/** 1枚クリアしたときの基本点。暗唱でヒントを見た場合は分割モードの点数です。 */
-export function basePointsFor(mode: VerseMode, hintShown: boolean) {
-  const usedHint = mode === 'recall' && hintShown;
-  return usedHint ? levels.split.points : levels[mode].points;
-}
-
 /**
  * 速度加点を計算します。
  * 100正打/分で基本点の10%、250正打/分で上限の25%です。
@@ -63,17 +55,6 @@ export function speedPointsFor(basePoints: number, kpm: number) {
 /** ノーミスでクリアしたときの加点を計算します（基本点の20%）。 */
 export function cleanPointsFor(basePoints: number) {
   return basePoints * cleanBonusRate;
-}
-
-/** 1枚クリアしたときの合計点を計算します。 */
-export function cardPointsFor(options: {
-  basePoints: number;
-  clean: boolean;
-  kpm: number;
-}) {
-  const clean = options.clean ? cleanPointsFor(options.basePoints) : 0;
-  const speed = speedPointsFor(options.basePoints, options.kpm);
-  return options.basePoints + clean + speed;
 }
 
 /** 時間延長を配分した結果。 */
