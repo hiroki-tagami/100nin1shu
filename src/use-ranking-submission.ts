@@ -1,7 +1,7 @@
 // 結果をランキングへ送信し、その状態を管理するフックです。
 //
-// 「まだ送っていない」「送信中」「記録できた／圏外」「失敗した」という
-// 4つの状態を画面に伝えます。
+// 画面には「送信中」「記録できた／圏外」「失敗した」の3つを伝えます。
+// 送信は1回のプレイにつき1件だけ行い、名前を変えたときだけ再送します。
 
 import { useEffect, useRef, useState } from 'react';
 import type { Competition, VerseMode } from './game-rules';
@@ -9,41 +9,57 @@ import { isRanked, newRecordId, sendResult } from './submission';
 import type { Submission } from './submission';
 import type { RecordRow } from './types';
 
+/** 送信に必要な値（App.tsx から受け取ります）。 */
 type Options = {
-  /** 結果画面になったか。 */
+  /** 結果画面になったか。false の間は送信しません。 */
   finished: boolean;
-  /** 採点なしの練習か（送信しません）。 */
+  /** 採点なしの練習か。true なら送信しません。 */
   endless: boolean;
+  /** 競技の種類。 */
   competition: Competition;
+  /** 難易度。 */
   mode: VerseMode;
+  /** ランキングの保存先を分けるための設定値（枚数や秒数）。 */
   limit: number;
+  /** クリアした枚数。 */
   done: number;
+  /** スコア。 */
   score: number;
+  /** プレイ時間（秒）。 */
   elapsedSeconds: number;
+  /** 最高速度（正打/分）。 */
   peakKpm: number;
+  /** 平均速度（正打/分）。 */
   averageKpm: number;
+  /** ミスした回数。 */
   mistakes: number;
+  /** 正しく打てたキー数。 */
   correct: number;
-  /** 公開する名前。 */
+  /** ランキングに公開する名前。 */
   name: string;
-  /** 名前を変更した回数。 */
+  /** 名前を変更した回数。増えると再送します。 */
   revision: number;
 };
 
 /** 送信の状態と、送信後のランキングを返します。 */
 export function useRankingSubmission(options: Options) {
+  /** サーバーから返ってきた上位一覧。まだ送信していなければ null です。 */
   const [rows, setRows] = useState<RecordRow[] | null>(null);
+  /** 画面に出す状況のメッセージ（「記録中…」など）。 */
   const [status, setStatus] = useState('');
+  /** 送信に失敗したか。true なら「再送信」ボタンを出します。 */
   const [failed, setFailed] = useState(false);
+  /** 再送信の回数。この値が変わるともう一度送信します。 */
   const [attempt, setAttempt] = useState(0);
+  /** このプレイの記録。同じプレイには同じIDを使い回すために保持します。 */
   const record = useRef<Submission | null>(null);
 
-  // 同じプレイには同じIDを使い、画面を離れても送信中のリクエストは完了させます。
+  // 結果画面になったら送信します。名前を変えたときは revision が増えて再送されます。
   useEffect(() => {
     if (!options.finished || options.endless) return;
 
     const payload = preparePayload();
-    let active = true;
+    let active = true; // 画面を離れた後に状態を更新しないためのフラグ
     setFailed(false);
     setStatus('サーバーに記録中…');
 
@@ -51,8 +67,10 @@ export function useRankingSubmission(options: Options) {
       .then(next => {
         if (!active) return;
         setRows(next);
-        const id = payload.id ?? '';
-        setStatus(isRanked(next, id) ? '総合ランキングに記録しました' : '今回はランキング圏外です');
+        // 100件の中に入っていれば「記録しました」、入っていなければ「圏外」です。
+        setStatus(isRanked(next, payload.id ?? '')
+          ? '総合ランキングに記録しました'
+          : '今回はランキング圏外です');
       })
       .catch(() => {
         if (!active) return;
@@ -64,6 +82,7 @@ export function useRankingSubmission(options: Options) {
       active = false;
     };
 
+    /** 送信する内容を用意します。2回目以降は前回のIDを使い回します。 */
     function preparePayload(): Submission {
       if (record.current) return withLatestName(record.current);
 
@@ -78,6 +97,7 @@ export function useRankingSubmission(options: Options) {
       return withLatestName(record.current);
     }
 
+    /** いまの名前と revision を記録に反映します。 */
     function withLatestName(base: Submission): Submission {
       return { ...base, name: options.name, revision: options.revision, date: Date.now() };
     }
@@ -88,7 +108,7 @@ export function useRankingSubmission(options: Options) {
     options.correct, options.mistakes,
   ]);
 
-  /** もう一度送信します。 */
+  /** 送信し直します（失敗したときの「再送信」ボタン）。 */
   function resend() {
     setAttempt(value => value + 1);
   }
@@ -101,8 +121,15 @@ export function useRankingSubmission(options: Options) {
     setFailed(false);
   }
 
-  /** 今回の記録のID（送信前は undefined）。 */
+  /** 今回の記録のID。まだ送信していなければ undefined です。 */
   const id = record.current?.id;
 
-  return { rows, status, failed, resend, reset, id };
+  return {
+    rows,    // 送信後の上位一覧
+    status,  // 画面に出すメッセージ
+    failed,  // 失敗したか
+    resend,  // 再送信
+    reset,   // 記録を消す
+    id,      // 今回の記録のID
+  };
 }

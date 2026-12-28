@@ -202,10 +202,23 @@ export function App() {
     requestAnimationFrame(() => startButton.current?.focus({ preventScroll: true }));
   }
 
-  /** 設定画面の「挑戦をはじめる」が押されたとき。音の準備をしてから開始待ちへ。 */
+  /**
+   * 設定画面の「挑戦をはじめる」が押されたとき。
+   * 音の準備をしてから開始待ちへ進みます。
+   */
   function startRound() {
     audio.enableAudio();
     round.prepareRound();
+  }
+
+  /**
+   * 開始待ち画面からプレイを始めます。
+   * ここでも音の準備をします。キーボードだけで進んだ場合、
+   * startRound を通らないため音が準備されないままになっていたのを防ぎます。
+   */
+  function beginRound() {
+    audio.enableAudio();
+    round.begin();
   }
 
   // マウスを使わなくても、Enter / Space / Esc だけで画面を進められるようにします。
@@ -251,7 +264,7 @@ export function App() {
         return;
       }
       if (current === 'ready') {
-        round.begin();
+        beginRound();
         return;
       }
       round.prepareRound();
@@ -308,7 +321,7 @@ export function App() {
       {screen === 'ready' && (
         <ReadyScreen matchLabel={setup.matchLabel} levelLabel={level.label}
                      conditionText={conditionText}
-                     onBegin={round.begin} onBack={() => setScreen('settings')} />
+                     onBegin={beginRound} onBack={() => setScreen('settings')} />
       )}
 
       {/* 画面3：設定・プレイ・結果。この3つは同じ枠の中身を切り替えて表示します。 */}

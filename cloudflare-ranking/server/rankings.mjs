@@ -21,6 +21,13 @@ db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 // 既存 DB に mistakes / correct 列がない場合は追加する。
 try { db.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE records ADD COLUMN correct INTEGER NOT NULL DEFAULT 0'); } catch {}
+// 以前の版は列名を指定せず INSERT していたため、後から追加した mistakes / correct が
+// 末尾に並び、値が1つずつずれて保存されていた行がある。その行だけ正しい列へ戻す。
+try {
+  db.exec(`UPDATE records
+    SET mistakes = date, correct = mistakes, date = correct
+    WHERE correct > 1000000000000 AND date < 1000000`);
+} catch {}
 
 const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,150,300,600] };
 const modes = ['upper','lower','full','split','recall'];
@@ -34,7 +41,11 @@ const readBoard = db.prepare(`SELECT ${cols} FROM records WHERE ${exact} ${order
 const readAll = db.prepare(`SELECT ${cols} FROM records WHERE competition=? AND mode=? ${order}`);
 const trimBoard = db.prepare(`DELETE FROM records WHERE ${exact} AND id NOT IN (SELECT id FROM records WHERE ${exact} ${order})`);
 const find = db.prepare('SELECT owner,competition,mode,setting FROM records WHERE id=?');
-const insert = db.prepare('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+// 列名を明示して INSERT する。ALTER TABLE で後から足した列は物理的に末尾へ並ぶため、
+// 位置だけに頼ると mistakes / correct と date の順番がずれてデータが壊れる。
+const insert = db.prepare(`INSERT INTO records
+  (id,owner,revision,competition,mode,setting,name,completed,score,time,peakKpm,averageKpm,mistakes,correct,date)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 const rename = db.prepare('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?');
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 function board(competition, mode, limit, allowAll) {

@@ -3,6 +3,9 @@ import { DurableObject } from 'cloudflare:workers';
 const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [30, 60, 150, 300, 600] };
 const modes = ['upper', 'lower', 'full', 'split', 'recall'];
 const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date';
+// 列名を明示して INSERT する。ALTER TABLE で後から足した列は物理的に末尾へ並ぶため、
+// 位置だけに頼ると mistakes / correct と date の順番がずれてデータが壊れる。
+const insertColumns = '(id, owner, revision, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date)';
 const condition = 'competition = ? AND mode = ? AND setting = ?';
 // 結果画面・条件別ランキング用：完走数、タイム、スコア順。
 const order = `ORDER BY completed DESC, CASE WHEN competition = 'target' OR
@@ -76,9 +79,19 @@ export class Rankings extends DurableObject {
       const columns = this.sql.exec("SELECT name FROM pragma_table_info('records')").toArray().map(r => r.name);
       if (!columns.includes('mistakes')) this.sql.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0');
       if (!columns.includes('correct')) this.sql.exec('ALTER TABLE records ADD COLUMN correct INTEGER NOT NULL DEFAULT 0');
+      this.repairMisplacedColumns();
     } catch {
       // テーブルがまだ存在しない場合など、無視して後続の CREATE TABLE に任せる。
     }
+  }
+  repairMisplacedColumns() {
+    // 以前の版は列名を指定せず INSERT していたため、後から追加した mistakes / correct が
+    // 物理的な末尾（date の後ろ）に並び、値が1つずつずれて保存されていた。
+    // date の位置に mistakes の値（小さい整数）が入り、correct の位置に日時が入る。
+    // その並びになっている行だけ、正しい列へ入れ替える。
+    this.sql.exec(`UPDATE records
+      SET mistakes = date, correct = mistakes, date = correct
+      WHERE correct > 1000000000000 AND date < 1000000`);
   }
   top(group) {
     const where = group.length === 3 ? condition : 'competition = ? AND mode = ?';
@@ -104,7 +117,7 @@ export class Rankings extends DurableObject {
         this.sql.exec('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?',
           row.name.trim(), row.revision, row.id, row.revision);
       } else {
-        this.sql.exec('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', row.id, owner, row.revision, ...group,
+        this.sql.exec(`INSERT INTO records ${insertColumns} VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, row.id, owner, row.revision, ...group,
           row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, row.mistakes, row.correct, Date.now());
         this.sql.exec(`DELETE FROM records WHERE ${condition} AND id NOT IN
           (SELECT id FROM records WHERE ${condition} ${order})`, ...group, ...group);
