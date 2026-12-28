@@ -83,41 +83,70 @@ function heightBelowBoard() {
 }
 
 /**
+ * 札1枚の幅の上限。
+ * 大きくしすぎると画面に収まらないので、これ以上は広げません。
+ */
+const CARD_MAX_WIDTH = 150;
+
+/**
+ * 札を並べる段数の上限。
+ *
+ * 実際の競技かるたも3段に並べます。4段以上にすると1枚が小さくなりすぎて
+ * 縦書きの文字が読めず、札の形も崩れて見えます。
+ * そのため、段は最大3段までとし、入りきらないときは札のほうを小さくします。
+ */
+const MAX_ROWS = 3;
+
+/**
  * 盤面の大きさから、段数と1枚の寸法を決めます。
  *
  * 札は縦長なので、段を増やすほど1枚が小さくなり、文字が読めなくなります。
  * 逆に段が少ないと、1枚が大きくなりすぎて画面の下にはみ出します。
  * 「その段数で最大の札を作ったとき、縦横ともに収まるか」を確かめ、
  * いちばん大きく表示できる段数を選びます。
- */
-/**
- * 札1枚の幅の下限・上限。
  *
- * 下限は「文字が読める大きさ」で決めています。以前は34pxまで縮めていましたが、
- * 25枚を1画面に収めようとすると 1枚が指先ほどの大きさになり、読めませんでした。
- * 下限に届かないときは、画面に収まらなくても折り返して読めることを優先します。
+ * 収まる段数が1つも無いとき（画面が低い）は、3段のまま札を縮めます。
+ * 段を増やすより、形を保ったまま小さくするほうが読みやすいためです。
  */
-const CARD_MIN_WIDTH = 58;
-const CARD_MAX_WIDTH = 150;
+/** 札と札のあいだの余白（CSS の gap と同じ値）。 */
+const ROW_GAP = 8;
+
+/**
+ * 1つの段数のときに、札1枚の幅を求めます。
+ *
+ * 段のあいだの余白（ROW_GAP）も場所を取るので、その分を引いた高さで計算します。
+ * 余白を考えないと、実際には入りきらないのに「収まる」と判断してしまい、
+ * 数ピクセルはみ出します。
+ */
+function fitCard(count: number, width: number, height: number, rows: number) {
+  const columns = Math.ceil(count / rows);
+  /** 段のあいだの余白を除いた、1段あたりの高さ。 */
+  const usableHeight = Math.max(0, height - (rows - 1) * ROW_GAP);
+  const cardWidth = Math.min(
+    (width - (columns - 1) * ROW_GAP) / columns,
+    usableHeight / rows / CARD_RATIO,
+    CARD_MAX_WIDTH,
+  );
+  return { rows, columns, cardWidth, cardHeight: cardWidth * CARD_RATIO };
+}
 
 export function layoutBoard(count: number, width: number, height: number) {
   let best = { rows: 1, columns: count, cardWidth: 0, cardHeight: 0 };
 
-  for (let rows = 1; rows <= Math.min(8, count); rows++) {
-    const columns = Math.ceil(count / rows);
-    // 一段に並ぶ枚数と段数から、札1枚の幅を決めます。
-    // 上限を先に掛けておかないと、実際には大きくならない段を「大きい」と
-    // 誤って判断してしまいます（上限に達した段どうしを比べるため）。
-    const cardWidth = Math.min(width / columns, height / rows / CARD_RATIO, CARD_MAX_WIDTH);
-    const cardHeight = cardWidth * CARD_RATIO;
+  for (let rows = 1; rows <= Math.min(MAX_ROWS, count); rows++) {
+    const layout = fitCard(count, width, height, rows);
     // その段数では収まらないなら、この段数は使えません。
-    if (cardHeight * rows > height) continue;
+    if (layout.cardHeight * rows + (rows - 1) * ROW_GAP > height) continue;
     // より大きい札を表示できる段数を、よい段数とします。
-    if (cardWidth > best.cardWidth) best = { rows, columns, cardWidth, cardHeight };
+    if (layout.cardWidth > best.cardWidth) best = layout;
   }
 
-  // 幅が極端に小さくなる場合（枚数が多く画面が低い）は、下限を設けます。
-  return { ...best, cardWidth: Math.max(CARD_MIN_WIDTH, best.cardWidth) };
+  // どの段数でも収まらない（画面が低い）ときは、3段のまま高さに合わせて縮めます。
+  if (best.cardWidth === 0) {
+    return fitCard(count, width, height, Math.min(MAX_ROWS, count));
+  }
+
+  return best;
 }
 
 /**

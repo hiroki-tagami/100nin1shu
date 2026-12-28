@@ -16,7 +16,7 @@ import {
   karutaJudgeHoldMs, karutaMistakeHoldMs, karutaPointsPerCard, karutaPointsPerSecond, speedWindowMs,
 } from './game-rules';
 import type { KarutaReadSpeed } from './game-rules';
-import { drawCards, lowerReadingOf, poemReadUnits, readingOrder } from './karuta-reader';
+import { drawCards, lowerReadingOf, lowerUnitsOf, poemReadUnits, readingOrder } from './karuta-reader';
 import type { LowerUnit, ReaderUnit } from './karuta-reader';
 import { allPoems } from './poem-text';
 import { compileReading, completedKana } from './roman-guide';
@@ -194,6 +194,16 @@ export function useKaruta(options: Options) {
    * 下の句のお手本を最初から出すと、読まれた歌がどれか分かってしまうためです。
    * 「し」の途中（s まで打った）など、打ちかけの音は残りのキーを返します。
    */
+  /**
+   * いま打っている札の下の句（漢字と読み）。
+   * ローマ字ガイドの上に、漢字表記で出すために使います。
+   */
+  const activeLowerUnits = useMemo(
+    () => (active ? lowerUnitsOf(active.no) : []),
+    [active?.no],
+  );
+  /** いま打っている札で、打ち終えた音の数。漢字表記の色分けに使います。 */
+  const activeDoneKana = active ? active.doneKana : 0;
   /**
    * いま打っている札のローマ字ガイド。
    * 打ち始めてから出すので、まだ何も打っていないときは使いません。
@@ -568,7 +578,7 @@ export function useKaruta(options: Options) {
     readUnits, readFinished, readProgress, readingNo,
     // 入力
     typed, judgement, showMiss,
-    matches, activeGuide, activeGuideLength,
+    matches, activeGuide, activeGuideLength, activeLowerUnits, activeDoneKana,
     // 成績
     done: taken.length, mistakes, correctKeys, measured, peakKpm, speedKpm,
     liveSeconds, left, elapsed, score,

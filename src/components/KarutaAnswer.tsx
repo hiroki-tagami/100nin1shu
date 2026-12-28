@@ -9,10 +9,18 @@
 
 import { ReadingLane } from './ReadingLane';
 import type { GuidePart } from '../types';
+import type { LowerUnit } from '../karuta-reader';
 
 type Props = {
   /** 打った文字列。ガイドの進み具合を決めるのに使います。 */
   typed: string;
+  /**
+   * いま打っている札の下の句（漢字と読み）。
+   * 打ち終えた音の数までを使って、ガイドの上にルビ付きで出します。
+   */
+  lowerUnits: LowerUnit[];
+  /** 打ち終えた音の数。漢字表記の色分けに使います。 */
+  doneKana: number;
   /** 打っている札のローマ字ガイド。打ち始めてから表示します。 */
   guideParts: GuidePart[];
   /** ガイド全体のキー数。進み具合の計算に使います。 */
@@ -25,22 +33,41 @@ type Props = {
   matchCount: number;
 };
 
+/**
+ * いま打っている下の句を、漢字とルビで並べます。
+ * 打ち終えた音までを金色にし、どこまで進んだかを分かるようにします。
+ */
+function Phrase({ units, doneKana }: { units: LowerUnit[]; doneKana: number }) {
+  /** いま何音目まで打ち終えたか。 */
+  let counted = 0;
+  return (
+    <ruby className="karuta-answer-poem" aria-label={units.map(unit => unit.kana).join('')}>
+      {units.map((unit, index) => {
+        const done = counted < doneKana;
+        counted += unit.kana.length;
+        return (
+          <span key={index} className={done ? 'is-done' : undefined}>
+            <ruby>
+              {unit.text}
+              {unit.text !== unit.kana && <rt>{unit.kana}</rt>}
+            </ruby>
+          </span>
+        );
+      })}
+    </ruby>
+  );
+}
+
 /** 下の句を打つ欄。 */
-export function KarutaAnswer({ typed, guideParts, guideLength, showMiss, judgement, matchCount }: Props) {
+export function KarutaAnswer(props: Props) {
+  const { typed, lowerUnits, doneKana, guideParts, guideLength, showMiss, judgement } = props;
   /** 進み具合（%）。ガイド全体のうち、打ち終えた割合です。 */
   const progress = guideLength > 0 ? Math.min(100, Math.round(typed.length / guideLength * 100)) : 0;
 
   return (
     <div className="karuta-answer">
-      {/* 見出しと進み具合 */}
-      <div className="karuta-answer-head">
-        <span>
-          {matchCount > 1
-            ? `下の句を打つ（候補 ${matchCount} 枚）`
-            : '下の句を打つ'}
-        </span>
-        <span>{progress}%</span>
-      </div>
+      {/* 打っている下の句（漢字）。打ち始めてから出します */}
+      {typed && <Phrase units={lowerUnits} doneKana={doneKana} />}
 
       {/* 打つべき文字（ローマ字）。打ち始めてから、続きを出します */}
       {typed

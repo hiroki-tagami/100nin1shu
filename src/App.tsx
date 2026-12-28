@@ -496,6 +496,8 @@ export function App() {
                   {/* 読まれた下の句を打つ欄。札を選ぶ操作はなく、最初から打てます */}
                   <KarutaAnswer
                     typed={karutaRound.typed}
+                    lowerUnits={karutaRound.activeLowerUnits}
+                    doneKana={karutaRound.activeDoneKana}
                     guideParts={karutaRound.activeGuide}
                     guideLength={karutaRound.activeGuideLength}
                     showMiss={karutaRound.showMiss}
