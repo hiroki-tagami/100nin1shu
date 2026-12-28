@@ -31,6 +31,12 @@ type Options = {
   screen: Screen;
   /** 画面を切り替える関数（プレイ開始・結果表示に使います）。 */
   setScreen: (screen: Screen) => void;
+  /**
+   * このモードを使うか。
+   * 競技かるたモードでは盤面の作りが違うため、こちらは止めておきます。
+   * 止めないと両方がキー入力を受け取り、ミス数が二重に数えられます。
+   */
+  enabled?: boolean;
   /** 今回のプレイ条件（制限時間・枚数・採点の有無など）。 */
   setup: RoundSetup;
   /** 選んでいる難易度。 */
@@ -50,7 +56,9 @@ type Options = {
 /** プレイの状態と操作をまとめて返します。 */
 export function useRound(options: Options) {
   const { screen, setScreen, setup, mode, soundOn, voiceOn, audioRef, cardRef, boardRef } = options;
-  const playing = screen === 'play';
+  /** このモードが有効か（競技かるたモードでは false）。 */
+  const enabled = options.enabled !== false;
+  const playing = screen === 'play' && enabled;
   const level = levels[mode];
 
   // --- 進行状況（画面の表示に使う値） -------------------------------------

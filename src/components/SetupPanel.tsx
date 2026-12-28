@@ -12,7 +12,8 @@ import {
   timeChoices,
   verseModes,
 } from '../game-rules';
-import type { Competition, VerseMode } from '../game-rules';
+import { karutaCardChoices, karutaDisplayModes, karutaReadSpeeds, karutaTimeChoices } from '../game-rules';
+import type { Competition, KarutaDisplayMode, KarutaReadSpeed, VerseMode } from '../game-rules';
 
 /** 競技を選ぶタイル（100首モード／枚数指定／固定時間）。 */
 function CompetitionPicker({ value, onChange }: {
@@ -109,6 +110,30 @@ function TokenPicker({ name, options, value, unit, onChange }: {
   );
 }
 
+/** 文字の選択肢を丸いボタンで選ぶ部品（読唱の速さ・札の見た目など）。 */
+function ChoicePicker<T extends string>({ name, options, value, onChange }: {
+  /** ラジオボタンのグループ名。 */
+  name: string;
+  /** 選べる選択肢。 */
+  options: readonly { value: T; label: string }[];
+  /** いま選ばれている値。 */
+  value: T;
+  /** 選択が変わったときに知らせる関数。 */
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="time-options">
+      {options.map(option => (
+        <label key={option.value} className="paper-choice">
+          <input type="radio" name={name} value={option.value} checked={value === option.value}
+                 onChange={() => onChange(option.value)} />
+          <span className="time-token">{option.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 /**
  * 音の設定（効果音・BGM・応援音声）のオンオフ。
  * aria-pressed で「押された状態か」を読み上げソフトにも伝えます。
@@ -159,6 +184,18 @@ type Props = {
   onChangeSeconds: (value: number) => void;
   onChangeCardTarget: (value: number) => void;
   onChangeFixedSeconds: (value: number) => void;
+  /** 競技かるたモード：並べる札の枚数。 */
+  karutaCards: number;
+  /** 競技かるたモード：持ち時間（秒）。 */
+  karutaSeconds: number;
+  /** 競技かるたモード：読唱の速さ。 */
+  karutaSpeed: KarutaReadSpeed;
+  /** 競技かるたモード：盤面の描き方。 */
+  karutaDisplay: KarutaDisplayMode;
+  onChangeKarutaCards: (value: number) => void;
+  onChangeKarutaSeconds: (value: number) => void;
+  onChangeKarutaSpeed: (value: KarutaReadSpeed) => void;
+  onChangeKarutaDisplay: (value: KarutaDisplayMode) => void;
   onToggleSoundOpen: () => void;
   onToggleSound: () => void;
   onToggleMusic: () => void;
@@ -175,6 +212,8 @@ export function SetupPanel(props: Props) {
   const isClassic = competition === 'hundred';
   /** 枚数指定タイムアタックか（枚数を選ぶか、秒数を選ぶか）。 */
   const isTarget = competition === 'target';
+  /** 競技かるたモードか（専用の設定を出します）。 */
+  const isKaruta = competition === 'karuta';
 
   return (
     // form は入力欄をまとめる部品です。ここでは画面遷移を防ぐため送信は無効化します。
@@ -195,20 +234,45 @@ export function SetupPanel(props: Props) {
       {!playing && (
         // key に競技名を入れると、競技を変えたときに選択肢が作り直されます
         <fieldset key={competition} className="competition-detail">
-          <legend>{isClassic ? '持ち時間' : isTarget ? '目標枚数' : '制限時間'}</legend>
-          {isClassic
-            ? <TokenPicker name="duration" unit="秒" value={props.seconds}
-                           options={[...classicDurations, 0]}
-                           onChange={props.onChangeSeconds} />
-            : <TokenPicker name="limit" value={isTarget ? props.cardTarget : props.fixedSeconds}
-                           options={isTarget ? cardChoices : timeChoices}
-                           unit={isTarget ? '枚' : '秒'}
-                           onChange={isTarget ? props.onChangeCardTarget : props.onChangeFixedSeconds} />}
+          <legend>{isKaruta ? '枚数' : isClassic ? '持ち時間' : isTarget ? '目標枚数' : '制限時間'}</legend>
+          {isKaruta
+            ? <TokenPicker name="karutaCards" unit="枚" value={props.karutaCards}
+                           options={karutaCardChoices} onChange={props.onChangeKarutaCards} />
+            : isClassic
+              ? <TokenPicker name="duration" unit="秒" value={props.seconds}
+                             options={[...classicDurations, 0]}
+                             onChange={props.onChangeSeconds} />
+              : <TokenPicker name="limit" value={isTarget ? props.cardTarget : props.fixedSeconds}
+                             options={isTarget ? cardChoices : timeChoices}
+                             unit={isTarget ? '枚' : '秒'}
+                             onChange={isTarget ? props.onChangeCardTarget : props.onChangeFixedSeconds} />}
         </fieldset>
       )}
 
-      {/* 難易度（出題する句の範囲）は、競技の条件のあとに選びます */}
-      {!playing && <CoursePicker value={mode} onChange={props.onChangeMode} />}
+      {/* 競技かるたモードの設定：持ち時間・読唱の速さ・盤面の見た目 */}
+      {!playing && isKaruta && (
+        <div className="karuta-settings">
+          <fieldset>
+            <legend>持ち時間</legend>
+            <TokenPicker name="karutaSeconds" unit="秒" value={props.karutaSeconds}
+                         options={karutaTimeChoices} onChange={props.onChangeKarutaSeconds} />
+          </fieldset>
+          <fieldset>
+            <legend>読唱の速さ</legend>
+            <ChoicePicker name="karutaSpeed" options={karutaReadSpeeds.map(item => ({ value: item.key, label: item.label }))}
+                          value={props.karutaSpeed} onChange={props.onChangeKarutaSpeed} />
+          </fieldset>
+          <fieldset>
+            <legend>札の見た目</legend>
+            <ChoicePicker name="karutaDisplay" options={karutaDisplayModes.map(item => ({ value: item.key, label: item.label }))}
+                          value={props.karutaDisplay} onChange={props.onChangeKarutaDisplay} />
+          </fieldset>
+        </div>
+      )}
+
+      {/* 難易度（出題する句の範囲）は、競技の条件のあとに選びます。
+          競技かるたモードは「下の句を打つ」ことが決まっているので出しません。 */}
+      {!playing && !isKaruta && <CoursePicker value={mode} onChange={props.onChangeMode} />}
 
       {/* 音の設定をまとめた行 */}
       <div className={playing ? undefined : 'menu-controls'}>

@@ -313,3 +313,139 @@
   @media (max-width:620px) { .competition-tiles .competition-tile { grid-template-columns:1fr; align-content:start; }
     .contest-art { width:100%; height:32px; } }
 
+
+  /* ===================================================================
+     競技かるたモード
+     取り札は「下の句だけ」を書いた札です。実際の札と同じ比率（74:53）に
+     そろえ、縦書きは右から左へ読む形にしています。
+     =================================================================== */
+
+  .karuta-board { display:grid; gap:14px; }
+
+  /* --- 読手の欄 ----------------------------------------------------- */
+  .karuta-reader { border:1px solid #46584a; border-radius:3px; padding:10px 14px 12px;
+    background:linear-gradient(115deg,#243830,#16241f); position:relative; }
+  .karuta-reader.is-finished { border-color:#8f7a4e; }
+  .karuta-reader-head { display:flex; justify-content:space-between; align-items:baseline; }
+  .karuta-reader-label { color:#d8c79c; font:600 11px/1.4 'Shippori Mincho',serif; letter-spacing:.22em; }
+  .karuta-reader-no { color:#93a599; font:10px 'DM Mono',monospace; }
+  /* 読み上げている文字。空のときも高さを保ち、行がガタつかないようにします */
+  .karuta-reader-text { margin:6px 0 0; min-height:2.2em; color:#f2ead6;
+    font:500 clamp(15px,1.9vw,21px)/1.55 'Shippori Mincho',serif; letter-spacing:.14em; }
+  .karuta-reader-track { position:absolute; left:0; right:0; bottom:0; height:2px; background:#2f4239; }
+  .karuta-reader-track i { display:block; height:100%; background:#c8a86b; transition:width .12s linear; }
+
+  /* --- 盤面（3段） --------------------------------------------------- */
+  .karuta-field { display:grid; gap:clamp(4px,0.9vw,10px); justify-items:center; }
+  /* 1段の枚数が折り返さないよう、折り返しは禁止して幅で調整します */
+  .karuta-row { display:flex; flex-wrap:nowrap; gap:clamp(4px,0.9vw,10px);
+    justify-content:center; max-width:100%; }
+
+  /* 1枚ぶんの枠。取られた札は空席として残します */
+  .karuta-slot { position:relative; display:grid; place-items:center; }
+
+  /* --- 取り札（共通） ------------------------------------------------ */
+  .karuta-fuda { position:relative; overflow:hidden;
+    /* 実物の取り札と同じ縦横比（53mm × 74mm の縦長） */
+    aspect-ratio:53 / 74; width:100%; border-radius:2px;
+    transition:transform .16s ease, box-shadow .16s ease; }
+  .karuta-fuda.is-selected { transform:translateY(-3px); }
+
+  /* --- 縦書きテキストの札 -------------------------------------------- */
+  .karuta-fuda-text { display:flex; flex-direction:row-reverse; justify-content:center; align-items:flex-start;
+    gap:clamp(1px,0.35vw,4px); padding:clamp(5px,0.9vw,9px) clamp(2px,0.5vw,5px);
+    /* 生成り（きなり）の和紙色 */
+    background:
+      radial-gradient(ellipse at 22% 18%,#fffdf4 0,transparent 55%),
+      radial-gradient(ellipse at 82% 88%,#efe7d0 0,transparent 60%),
+      #f7f2e6;
+    border:1px solid #ddd2b6;
+    box-shadow:0 2px 5px #0b1412aa, inset 0 0 12px #e3d9c2; }
+  .karuta-fuda-text.is-selected { border-color:#b8933f; box-shadow:0 0 0 2px #e3c179,0 6px 14px #0b1412cc; }
+  /*
+   * 縦書きの1列。右から左へ読むので flex-direction は row-reverse です。
+   *
+   * white-space:nowrap が重要です。これが無いと、札の高さに文字が収まらないとき
+   * 縦書きが自動で次の列へ折り返し、下の句が3列以上に割れてしまいます。
+   * 「七・七」の2列を崩さないよう、折り返しを禁止しています。
+   */
+  .karuta-column { writing-mode:vertical-rl; text-orientation:upright; white-space:nowrap;
+    color:#221d19; font-family:'Shippori Mincho',serif; font-weight:500;
+    font-size:clamp(7px,0.86vw,11px); line-height:1.5; letter-spacing:.08em;
+    /* 文字の色を少しだけ濃淡させ、活字ではなく刷った感じに寄せます */
+    text-shadow:0 0 0.4px #221d1966; }
+
+  /* --- 画像を使った札 ------------------------------------------------ */
+  .karuta-fuda-image { background:#d9d0bb; border:1px solid #c9bda2; box-shadow:0 2px 5px #0b1412aa; }
+  .karuta-fuda-image.is-selected { border-color:#b8933f; box-shadow:0 0 0 2px #e3c179,0 6px 14px #0b1412cc; }
+  /*
+   * 読み札の画像。上の句と歌人名が書かれているため、
+   * 文字が読めないよう強くぼかして「和紙の地紋」として使います。
+   * 下の句はこの上に自前の文字で重ねます。
+   */
+  .karuta-card-art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+    object-position:50% 30%; opacity:.5; filter:blur(2.4px) saturate(.55) brightness(1.12); }
+  /* 下の句を書く紙。画像の文字を完全に隠すため、札全体を覆います */
+  .karuta-card-paper { position:absolute; inset:0;
+    display:grid; place-items:center; padding:4px 5px;
+    background:linear-gradient(150deg,#fbf7ecf2,#f4ecda 45%,#efe5cf); }
+  .karuta-card-paper .karuta-fuda-text { aspect-ratio:auto; width:100%; height:100%;
+    border:0; box-shadow:none; background:none; padding:0; }
+  .karuta-card-paper .karuta-column { font-size:clamp(6px,0.78vw,10px); line-height:1.45; }
+  /* 横書きの札 */
+  .karuta-yoko { color:#221d19; font-family:'Shippori Mincho',serif; font-weight:600;
+    font-size:clamp(6px,0.72vw,10px); line-height:1.45; letter-spacing:0; text-align:center;
+    writing-mode:horizontal-tb; }
+
+  /* 25枚を3段（9/8/8）に並べたとき、1枚が画面に収まる幅を計算します。
+     --karuta-cols に「一段あたりの最大枚数」を入れて、CSS 側で割り算します。 */
+  .karuta-field { --karuta-cols:9; }
+  /*
+   * 1枚の幅は「画面幅から余白を引いて段の枚数で割る」で求めます。
+   * 縦長の札なので、幅を決めると高さも自動で決まります（高さ = 幅 × 74/53）。
+   * 下の句の7文字が縦に収まる高さになるよう、幅の上限を抑えています。
+   */
+  .karuta-row .karuta-slot {
+    width:clamp(40px, calc((min(100vw,1120px) - 220px) / var(--karuta-cols) - 10px), 92px);
+    min-width:0;
+  }
+
+  /* 枚数が少ないときは1枚を大きくします（5枚なら余裕を持って読めます） */
+  .karuta-field[data-count="5"] .karuta-slot { width:clamp(72px, 11vw, 116px); }
+  .karuta-field[data-count="10"] .karuta-slot { width:clamp(62px, 8.5vw, 104px); }
+  .karuta-field[data-count="15"] .karuta-slot { width:clamp(50px, 7vw, 96px); }
+
+  /* 狭い画面では文字をさらに小さくし、3段を保ったまま縮めます */
+  @media (max-width:760px) {
+    .karuta-row .karuta-slot { width:clamp(26px, calc((100vw - 76px) / 9 - 5px), 60px); }
+    .karuta-column { font-size:clamp(5px,1.25vw,9px); line-height:1.4; letter-spacing:0; }
+    .karuta-card-paper .karuta-column { font-size:clamp(5px,1.2vw,8px); }
+    .karuta-reader-text { font-size:15px; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .karuta-fuda { transition:none; }
+    .karuta-reader-track i { transition:none; }
+  }
+
+  /* 取られた札の空席 */
+  .karuta-slot.is-taken { opacity:0; pointer-events:none; }
+
+  /* --- 決定した札を打つ欄 -------------------------------------------- */
+  .karuta-answer { margin-top:12px; padding:12px 16px; border:1px solid #46584a; border-radius:3px;
+    background:#1b2a24; }
+  .karuta-answer-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  .karuta-answer-head span { color:#a9b8ae; font-size:11px; }
+  .karuta-answer-poem { color:#f0e6cd; font-family:'Shippori Mincho',serif; font-size:clamp(13px,1.5vw,17px);
+    letter-spacing:.1em; }
+  /* 打っている文字。最後まで打つまで正誤は分かりません */
+  .karuta-typed { display:block; margin-top:8px; padding:8px 10px; min-height:38px;
+    background:#121d1a; border:1px solid #3f5347; color:#e9e2cd;
+    font:500 clamp(13px,1.5vw,17px)/1.4 'DM Mono',monospace; letter-spacing:.08em;
+    overflow-wrap:anywhere; }
+  .karuta-typed.is-miss { border-color:#b6554a; box-shadow:inset 0 0 0 1px #b6554a55; }
+  .karuta-answer-hint { margin:8px 0 0; color:#8b9c92; font-size:10px; }
+
+  /* 判定の表示 */
+  .karuta-judge { margin-top:8px; font-family:'Shippori Mincho',serif; font-weight:600; letter-spacing:.1em; }
+  .karuta-judge.correct { color:#a8d8b4; }
+  .karuta-judge.wrong { color:#e29a8c; }

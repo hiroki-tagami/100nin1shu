@@ -56,6 +56,11 @@ type Props = {
 
 /** 結果の要約文（モードによって変わります）。 */
 function summaryText(props: Props) {
+  // 競技かるたモード：何枚取れたかを主役にします。
+  if (props.mode === 'karuta') {
+    if (props.done === props.totalCards) return `全${props.totalCards}枚を獲得！ ${props.elapsedSeconds.toFixed(1)}秒`;
+    return `${props.totalCards}枚中 ${props.done}枚を獲得　${props.elapsedSeconds.toFixed(1)}秒`;
+  }
   if (props.timeAttack) return props.cardTarget + '枚完走　' + raceTime(props.elapsedSeconds);
   if (props.fixedTime) return props.fixedSeconds + '秒で' + props.done + '枚クリア';
   if (props.done === props.totalCards) return `全首クリア！ ${props.elapsedSeconds.toFixed(3)}秒で完走`;
@@ -109,7 +114,7 @@ export function ResultPanel(props: Props) {
   return (
     <div className="result-panel">
       {/* 大きな枚数と、競技に応じた一言 */}
-      <div className="result-kicker">本日の詠み上げ</div>
+      <div className="result-kicker">{props.mode === 'karuta' ? '獲得した札' : '本日の詠み上げ'}</div>
       <strong className="result-number">{props.done}<small>枚</small></strong>
       <p>{summaryText(props)}</p>
 

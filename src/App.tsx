@@ -26,11 +26,16 @@ import { loadPlayerName, savePlayerName } from './local-store';
 import { handleMenuKey } from './keyboard';
 import { usePresence } from './use-presence';
 import { describeRound } from './round-setup';
+import { useKaruta } from './use-karuta';
 import { useAudio } from './use-audio';
+import { karutaCardChoices, karutaDefaultDisplay, karutaDefaultReadSpeed, karutaDefaultSeconds, karutaDisplayModes, karutaReadSpeeds, karutaTimeChoices } from './game-rules';
+import type { KarutaDisplayMode, KarutaReadSpeed } from './game-rules';
 import { useRankingSubmission } from './use-ranking-submission';
 import { useRound } from './use-round';
 import { HomeScreen } from './components/HomeScreen';
 import { HowToPlay } from './components/HowToPlay';
+import { KarutaAnswer } from './components/KarutaAnswer';
+import { KarutaBoard } from './components/KarutaBoard';
 import { MatchHud } from './components/MatchHud';
 import { PoetCard } from './components/PoetCard';
 import { PoemLine } from './components/PoemLine';
@@ -135,6 +140,16 @@ export function App() {
   const [cardTarget, setCardTarget] = useStoredSetting<number>('cardTarget', 10, oneOf(cardChoices));
   /** 固定時間チャレンジの制限時間（秒）。 */
   const [fixedSeconds, setFixedSeconds] = useStoredSetting<number>('fixedSeconds', 60, oneOf(timeChoices));
+  /** 競技かるたモードで並べる札の枚数。 */
+  const [karutaCards, setKarutaCards] = useStoredSetting<number>('karutaCards', 10, oneOf(karutaCardChoices));
+  /** 競技かるたモードの持ち時間（秒）。 */
+  const [karutaSeconds, setKarutaSeconds] = useStoredSetting<number>('karutaSeconds', karutaDefaultSeconds, oneOf(karutaTimeChoices));
+  /** 競技かるたモードの読唱の速さ。 */
+  const [karutaSpeed, setKarutaSpeed] = useStoredSetting<KarutaReadSpeed>(
+    'karutaSpeed', karutaDefaultReadSpeed, oneOf(karutaReadSpeeds.map(item => item.key)));
+  /** 競技かるたモードの盤面の描き方。 */
+  const [karutaDisplay, setKarutaDisplay] = useStoredSetting<KarutaDisplayMode>(
+    'karutaDisplay', karutaDefaultDisplay, oneOf(karutaDisplayModes.map(item => item.key)));
   /** プレイ中に開く音の設定パネルが開いているか。 */
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -149,14 +164,27 @@ export function App() {
   const audio = useAudio(playing);
   /** 設定値から決まる、今回のプレイ条件（制限時間や枚数など）。 */
   const setup = describeRound({ competition, mode, seconds, cardTarget, fixedSeconds });
+  /** 競技かるたモードか。画面の作りが根本的に違うので分けて扱います。 */
+  const karuta = competition === 'karuta';
   /** いま選んでいる難易度の詳細（点数・説明文）。 */
   const level = levels[mode];
 
   /** 1回のプレイの進行（入力判定・点数・次の札へ進む処理など）。 */
   const round = useRound({
-    screen, setScreen, setup, mode,
+    screen, setScreen, setup, mode, enabled: competition !== 'karuta',
     soundOn: audio.soundOn, voiceOn: audio.voiceOn,
     audioRef: audio.audioRef, cardRef, boardRef,
+  });
+
+  /** 競技かるたモードの進行（読唱・札の選択・下の句の判定）。 */
+  const karutaRound = useKaruta({
+    screen, setScreen,
+    cardCount: karutaCards,
+    roundSeconds: karutaSeconds,
+    readSpeed: karutaSpeed,
+    soundOn: audio.soundOn,
+    audioRef: audio.audioRef,
+    boardRef,
   });
 
   // === 4. 公開する名前 ====================================================
@@ -177,10 +205,17 @@ export function App() {
   // === 5. ランキングへの送信 ==============================================
   /** 結果をサーバーへ送り、その状態（送信中・成功・失敗）を管理します。 */
   const submission = useRankingSubmission({
-    finished, endless: setup.endless, competition, mode, limit: setup.rankingLimit,
-    done: round.done, score: round.score, elapsedSeconds: round.elapsed.current,
-    peakKpm: round.peakKpm.current, averageKpm: round.measured.kpm,
-    mistakes: round.mistakes, correct: round.correctKeys,
+    // 競技かるたモードは専用の状態から送ります。
+    finished, endless: karuta ? false : setup.endless, competition,
+    mode,
+    limit: karuta ? karutaCards : setup.rankingLimit,
+    done: karuta ? karutaRound.done : round.done,
+    score: karuta ? karutaRound.score : round.score,
+    elapsedSeconds: karuta ? karutaRound.elapsed.current : round.elapsed.current,
+    peakKpm: karuta ? karutaRound.peakKpm.current : round.peakKpm.current,
+    averageKpm: karuta ? karutaRound.measured.kpm : round.measured.kpm,
+    mistakes: karuta ? karutaRound.mistakes : round.mistakes,
+    correct: karuta ? karutaRound.correctKeys : round.correctKeys,
     name: publicName(name), revision,
   });
 
@@ -202,16 +237,25 @@ export function App() {
     if (screen !== 'play') screenRoot.current?.focus({ preventScroll: true });
   }, [screen]);
 
+  /**
+   * いまの競技の進行役を返します。
+   * 競技かるたモードだけ画面の作りが違うため、共通の操作をここで振り分けます。
+   */
+  function activeRound() {
+    return karuta ? karutaRound : round;
+  }
+
   /** 前回の記録を消して、開始待ち画面へ進みます。 */
   function prepareRound() {
     submission.reset();
-    round.prepareRound();
+    activeRound().prepareRound();
   }
 
   /** プレイをやめてトップ画面へ戻ります。 */
   function returnToMenu() {
     submission.reset();
     round.resetRound();
+    karutaRound.resetRound();
     setScreen('home');
     // 描画が終わってから、トップの開始ボタンへフォーカスを戻します。
     requestAnimationFrame(() => startButton.current?.focus({ preventScroll: true }));
@@ -223,7 +267,7 @@ export function App() {
    */
   function startRound() {
     audio.enableAudio();
-    round.prepareRound();
+    activeRound().prepareRound();
   }
 
   /**
@@ -233,7 +277,7 @@ export function App() {
    */
   function beginRound() {
     audio.enableAudio();
-    round.begin();
+    activeRound().begin();
   }
 
   // マウスを使わなくても、Enter / Space / Esc だけで画面を進められるようにします。
@@ -266,7 +310,7 @@ export function App() {
       if (current === 'home') return; // トップでは何もしません。
       event.preventDefault();
       if (current === 'result') {
-        round.prepareRound();
+        prepareRound();
         return;
       }
       setScreen(current === 'settings' ? 'home' : 'settings');
@@ -282,9 +326,9 @@ export function App() {
         beginRound();
         return;
       }
-      round.prepareRound();
+      prepareRound();
     }
-  }, [screen]);
+  }, [screen, karuta]);
 
   /** 入力欄やボタンの上にフォーカスがあるか。 */
   function isTypingTarget(target: EventTarget | null) {
@@ -356,12 +400,18 @@ export function App() {
                 seconds={seconds} cardTarget={cardTarget} fixedSeconds={fixedSeconds}
                 playing={playing} soundOpen={settingsOpen}
                 soundOn={audio.soundOn} bgmOn={audio.bgmOn} voiceOn={audio.voiceOn}
-                onChangeCompetition={setCompetition}
                 // 難易度や持ち時間を変えたら、進行中の記録をリセットします。
                 onChangeMode={value => { round.resetRound(); setMode(value); }}
                 onChangeSeconds={value => { round.resetRound(); setSeconds(value); }}
+                onChangeCompetition={value => { round.resetRound(); karutaRound.resetRound(); setCompetition(value); }}
                 onChangeCardTarget={setCardTarget}
                 onChangeFixedSeconds={setFixedSeconds}
+                karutaCards={karutaCards} karutaSeconds={karutaSeconds}
+                karutaSpeed={karutaSpeed} karutaDisplay={karutaDisplay}
+                onChangeKarutaCards={value => { round.resetRound(); karutaRound.resetRound(); setKarutaCards(value); }}
+                onChangeKarutaSeconds={value => { karutaRound.resetRound(); setKarutaSeconds(value); }}
+                onChangeKarutaSpeed={setKarutaSpeed}
+                onChangeKarutaDisplay={setKarutaDisplay}
                 onToggleSoundOpen={() => setSettingsOpen(open => !open)}
                 onToggleSound={audio.toggleSound}
                 onToggleMusic={audio.toggleMusic}
@@ -373,13 +423,21 @@ export function App() {
           {/* 競技状況の数値（残り時間・クリア枚数・速度・スコア）。 */}
           {(playing || finished) && (
             <MatchHud
-              playing={playing} finished={finished} fixedTime={setup.fixedTime} countdown={setup.countdown}
-              left={round.left}
+              playing={playing} finished={finished}
+              fixedTime={karuta ? true : setup.fixedTime}
+              countdown={karuta ? true : setup.countdown}
+              left={karuta ? karutaRound.left : round.left}
               // 残り時間のバーの長さを決める基準。時間延長がある競技では60秒を下限にします。
-              timeBudget={setup.extendTime ? Math.max(60, setup.roundSeconds) : Math.max(1, setup.roundSeconds)}
-              done={round.done} deckSize={setup.deckSize} remainingCards={round.remainingCards}
-              speedKpm={round.speedKpm} score={round.score} endless={setup.endless}
-              elapsedSeconds={finished ? round.elapsed.current : round.liveSeconds}
+              timeBudget={karuta ? Math.max(1, karutaSeconds)
+                : setup.extendTime ? Math.max(60, setup.roundSeconds) : Math.max(1, setup.roundSeconds)}
+              done={karuta ? karutaRound.done : round.done}
+              deckSize={karuta ? karutaCards : setup.deckSize}
+              remainingCards={karuta ? karutaRound.remaining.length : round.remainingCards}
+              speedKpm={karuta ? karutaRound.speedKpm : round.speedKpm}
+              score={karuta ? karutaRound.score : round.score}
+              endless={karuta ? false : setup.endless}
+              elapsedSeconds={finished ? (karuta ? karutaRound.elapsed.current : round.elapsed.current)
+                : karuta ? karutaRound.liveSeconds : round.liveSeconds}
             />
           )}
 
@@ -391,7 +449,9 @@ export function App() {
               <div className="board-top">
                 <span><i className="tiny-dot" /> {playing ? 'NOW PLAYING' : 'RESULT'}</span>
                 <span className="board-progress">
-                  {level.label}{playing && `　${round.done + 1}枚目`}
+                  {karuta
+                    ? <>競技かるた{playing && `　残り${karutaRound.remaining.length}枚`}</>
+                    : <>{level.label}{playing && `　${round.done + 1}枚目`}</>}
                 </span>
               </div>
 
@@ -400,7 +460,42 @@ export function App() {
                 {round.milestone && <MilestoneBadge milestone={round.milestone} />}
               </div>
 
-              {playing ? (
+              {playing && karuta ? (
+                <>
+                  {/* 競技かるたモードの盤面：読手の欄と、3段に並べた取り札 */}
+                  <KarutaBoard
+                    cards={karutaRound.cards}
+                    display={karutaDisplay}
+                    selectedIndex={karutaRound.selected}
+                    takenNos={karutaRound.taken}
+                    readText={karutaRound.readText}
+                    readFinished={karutaRound.readFinished}
+                    readProgress={karutaRound.readProgress}
+                    readingNo={karutaRound.readingNo}
+                  />
+
+                  {/* 札を決定したら、その下の句を打ちます */}
+                  {karutaRound.chosen ? (
+                    <KarutaAnswer
+                      lowerText={karutaRound.chosen.lower}
+                      typed={karutaRound.typed}
+                      guideParts={karutaRound.guideParts}
+                      guideLength={karutaRound.guideLength}
+                      showMiss={karutaRound.showMiss}
+                      judgement={karutaRound.judgement}
+                    />
+                  ) : (
+                    // まだ決定していないときは、操作の説明を出します
+                    <div className="karuta-answer">
+                      <p className="karuta-answer-hint">
+                        {karutaRound.readFinished
+                          ? <>矢印キーで札を選び、<kbd>Enter</kbd> で決定します。下の句を打ち切ると判定されます。</>
+                          : '読手が上の句を読んでいます。読み終わると札を選べます。'}
+                      </p>
+                    </div>
+                  )}
+                </>
+              ) : playing ? (
                 <>
                   {/* 札のカード：歌人の絵・本文・ローマ字ガイドをまとめた枠 */}
                   <div ref={cardRef} className="poem-card">
@@ -440,12 +535,18 @@ export function App() {
               ) : (
                 /* 結果画面：枚数・スコア・成績・名前の変更・再挑戦 */
                 <ResultPanel
-                  done={round.done} elapsedSeconds={round.elapsed.current} score={round.score}
-                  totalCards={setup.deckSize} endless={setup.endless}
-                  timeAttack={setup.timeAttack} fixedTime={setup.fixedTime}
-                  cardTarget={cardTarget} fixedSeconds={fixedSeconds} mode={setup.mode}
-                  hintedCompletions={round.hintedCompletions} measured={round.measured}
-                  peakKpm={round.peakKpm.current}
+                  done={karuta ? karutaRound.done : round.done}
+                  elapsedSeconds={karuta ? karutaRound.elapsed.current : round.elapsed.current}
+                  score={karuta ? karutaRound.score : round.score}
+                  totalCards={karuta ? karutaCards : setup.deckSize}
+                  endless={karuta ? false : setup.endless}
+                  timeAttack={karuta ? false : setup.timeAttack}
+                  fixedTime={karuta ? false : setup.fixedTime}
+                  cardTarget={cardTarget} fixedSeconds={fixedSeconds}
+                  mode={karuta ? 'karuta' : setup.mode}
+                  hintedCompletions={round.hintedCompletions}
+                  measured={karuta ? karutaRound.measured : round.measured}
+                  peakKpm={karuta ? karutaRound.peakKpm.current : round.peakKpm.current}
                   recordStatus={submission.status} saveFailed={submission.failed}
                   placement={placement} name={name} submittedName={publicName(name)}
                   onChangeName={changeName}
@@ -457,12 +558,14 @@ export function App() {
               )}
 
               {/* 結果画面のランキング。採点対象のプレイのときだけ表示します。 */}
-              {finished && !setup.endless && resultId && submission.rows && (
+              {finished && (karuta || !setup.endless) && resultId && submission.rows && (
                 <section className="result-ranking" aria-labelledby="result-rank-title">
                   <h3 id="result-rank-title">総合ランキング <small>TOP {resultTopCount}</small></h3>
                   {/* どの条件のランキングか */}
                   <p className="result-rules">
-                    {setup.matchLabel}{setup.classic && '・開始' + seconds + '秒'} ／ {level.label}
+                    {karuta
+                      ? <>競技かるた・{karutaCards}枚</>
+                      : <>{setup.matchLabel}{setup.classic && '・開始' + seconds + '秒'} ／ {level.label}</>}
                   </p>
                   {/* 今回の順位。圏外なら「圏外」と表示します。 */}
                   <p className="result-place">
@@ -483,9 +586,11 @@ export function App() {
                   <div><span>ノーミス連続</span><b>{round.streak}<small> 枚</small></b></div>
                 )}
                 <div className="board-tip">
-                  {setup.endless
-                    ? <>100首で練習終了。<br />ランキング対象外の練習モード。</>
-                    : setup.objective}
+                  {karuta
+                    ? <>読まれた上の句の下の句を探して打ちます。<br />打ち切るまで正誤は分かりません。</>
+                    : setup.endless
+                      ? <>100首で練習終了。<br />ランキング対象外の練習モード。</>
+                      : setup.objective}
                 </div>
               </div>
             </div>
@@ -494,14 +599,24 @@ export function App() {
           {/* 設定画面の下部：目標・難易度の説明・点数ルール・開始ボタン */}
           {screen === 'settings' && (
             <div className="setup-start">
-              <p className="setup-objective">{setup.objective}</p>
-              <p className="setup-help">{level.help}</p>
-              <p className="setup-scoring">
-                {setup.endless
-                  ? '採点なしで100首を練習できます。途中でやめるときはEsc。'
-                  : scoringHelpText({ mode, level, extendTime: setup.extendTime, bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower' })}
+              <p className="setup-objective">
+                {karuta
+                  ? `${karutaCards}枚の札から、読まれた上の句の下の句を探して打ちます。`
+                  : setup.objective}
               </p>
-              {!setup.endless && <p className="setup-note">成績は「名無し」で総合ランキングに自動登録されます。</p>}
+              <p className="setup-help">
+                {karuta
+                  ? '読手が上の句を読みます。読み終わったら矢印キーで札を選び、Enter で決定して下の句を打ってください。'
+                  : level.help}
+              </p>
+              <p className="setup-scoring">
+                {karuta
+                  ? `制限時間は${karutaSeconds}秒。打ち切るまで正誤は分かりません。ミスすると時間を失います。`
+                  : setup.endless
+                    ? '採点なしで100首を練習できます。途中でやめるときはEsc。'
+                    : scoringHelpText({ mode, level, extendTime: setup.extendTime, bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower' })}
+              </p>
+              {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」で総合ランキングに自動登録されます。</p>}
               <button className="start-inline" onClick={startRound} aria-keyshortcuts="Enter Space">
                 挑戦をはじめる <span>→</span>
               </button>

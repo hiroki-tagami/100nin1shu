@@ -24,7 +24,7 @@ services:
       RANKING_DB: /data/rankings.sqlite
       RANKING_ORIGINS: ${RANKING_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
     volumes:
-      - ./server/rankings.mjs:/app/rankings.mjs:ro
+      - ./cloudflare-ranking/server/rankings.mjs:/app/rankings.mjs:ro
       - ranking_data:/data
     ports:
       - "127.0.0.1:8787:8787"

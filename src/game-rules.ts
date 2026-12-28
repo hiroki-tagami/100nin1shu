@@ -60,6 +60,7 @@ export const competitions = {
   hundred: '100首モード',
   target: '枚数指定タイムアタック',
   fixed: '固定時間チャレンジ',
+  karuta: '競技かるたモード',
 };
 
 /** 競技のキー（'hundred' など）。competitions から自動で作られます。 */
@@ -73,7 +74,68 @@ export const competitionMeta = {
   hundred: { short: '100首', unit: '秒', values: [30, 60, 90], icon: 'art-hundred' },
   target: { short: '枚数', unit: '枚', values: [10, 25, 50, 75, 100], icon: 'art-target' },
   fixed: { short: '固定時間', unit: '秒', values: [30, 60, 150, 300, 600], icon: 'art-fixed' },
+  karuta: { short: '競技かるた', unit: '枚', values: [5, 10, 15, 25], icon: 'art-karuta' },
 } as const;
+
+// --- 競技かるたモードのルール ---------------------------------------------
+
+/**
+ * 競技かるたモードで選べる枚数。
+ * 正式な競技かるたは25枚ずつですが、5枚単位で減らす慣行（ハンディ戦）と、
+ * 10枚対10枚の短縮ルールがあるため、この4段階にしています。
+ */
+export const karutaCardChoices: readonly number[] = [5, 10, 15, 25];
+
+/** 競技かるたモードで選べる持ち時間の初期値（秒）。 */
+export const karutaDefaultSeconds = 90;
+
+/** 競技かるたモードの持ち時間の選択肢（秒）。 */
+export const karutaTimeChoices: readonly number[] = [60, 90, 180, 300];
+
+/**
+ * 読手が読み上げる速さの設定。
+ * 競技かるたの読唱はおおよそ1音150〜200ms。ここでは3段階にしています。
+ */
+export const karutaReadSpeeds = [
+  { key: 'slow', label: 'ゆっくり', charMs: 240, gapMs: 420 },
+  { key: 'normal', label: '標準', charMs: 160, gapMs: 300 },
+  { key: 'fast', label: '速い', charMs: 105, gapMs: 200 },
+] as const;
+
+/** 読唱の速さの設定キー。 */
+export type KarutaReadSpeed = (typeof karutaReadSpeeds)[number]['key'];
+
+/** 読唱の速さの初期値。 */
+export const karutaDefaultReadSpeed: KarutaReadSpeed = 'normal';
+
+/** 読唱が終わってから、次の札へ進むまでの余韻（ミリ秒）。 */
+export const karutaAfterglowMs = 900;
+
+/** 競技かるたの序歌（正式なもの）。開始前に読まれます。 */
+export const karutaOpeningPoem =
+  'なにわづに さくやこのはな ふゆごもり いまをはるべと さくやこのはな';
+
+/** 競技かるたモードで、1枚取るごとに入る基本点。 */
+export const karutaPointsPerCard = 100;
+
+/**
+ * 競技かるたモードの残り時間ボーナス。
+ * 早く取り切るほど高得点になるよう、残り1秒あたりの点数を決めています。
+ */
+export const karutaPointsPerSecond = 10;
+
+/** 盤面の札を描く方式。 */
+export const karutaDisplayModes = [
+  { key: 'tategaki', label: '縦書きテキスト' },
+  { key: 'fuda', label: '札（絵札）' },
+  { key: 'yokogaki', label: '札＋横書き' },
+] as const;
+
+/** 盤面の描き方のキー。 */
+export type KarutaDisplayMode = (typeof karutaDisplayModes)[number]['key'];
+
+/** 盤面の描き方の初期値。画像を使わないので一番軽く、初回表示も速いです。 */
+export const karutaDefaultDisplay: KarutaDisplayMode = 'tategaki';
 
 /** ランキングの絞り込みに使う難易度の短い名前とアイコン。 */
 export const modeMeta: Record<VerseMode, { short: string; icon: string }> = {

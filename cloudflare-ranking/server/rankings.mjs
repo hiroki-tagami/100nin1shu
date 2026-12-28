@@ -35,7 +35,8 @@ try {
 // 参加中の人数を数えるときの有効期間。最後の通信からこの時間を過ぎたら退室とみなす。
 const presenceTtlMs = 60_000;
 
-const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,150,300,600] };
+// karuta は競技かるたモード。設定値は並べる札の枚数です。
+const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,150,300,600], karuta: [5,10,15,25] };
 const modes = ['upper','lower','full','split','recall'];
 const origins = new Set((process.env.RANKING_ORIGINS || 'http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173').split(',').map(s => s.trim()));
 const order = `ORDER BY completed DESC,

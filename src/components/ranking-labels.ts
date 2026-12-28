@@ -20,6 +20,12 @@ export function formatModeLabel(row: RecordRow) {
   const found = lookUp(row);
   if (!found) return '—';
 
+  // 競技かるたモードは難易度の代わりに枚数を出すので、表記を変えます。
+  if (row.competition === 'karuta') {
+    if (row.setting == null) return '競技かるた';
+    return '競技かるた・' + row.setting + '枚';
+  }
+
   const base = found.competition.short + '・' + found.mode.short;
   if (row.setting == null) return base;
   return base + '・' + row.setting + found.competition.unit;

@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 
-const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [30, 60, 150, 300, 600] };
+// karuta は競技かるたモード。設定値は並べる札の枚数です。
+const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [30, 60, 150, 300, 600], karuta: [5, 10, 15, 25] };
 const modes = ['upper', 'lower', 'full', 'split', 'recall'];
 const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date';
 // 列名を明示して INSERT する。ALTER TABLE で後から足した列は物理的に末尾へ並ぶため、
