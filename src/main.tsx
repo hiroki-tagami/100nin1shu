@@ -932,7 +932,16 @@ function HomeScreen({ startButton, openSettings, openRanking }: {
   useEffect(() => {
     try { sessionStorage.setItem('uta-featured-poem', String(featured.no)); } catch { /* 表示はそのまま続ける。 */ }
   }, [featured]);
-  return <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌麿。</p><div className="hero-buttons"><button className="primary" ref={startButton} onClick={openSettings} aria-keyshortcuts="Enter Space">札を選んで遊ぶ <span>↗</span></button><button className="text-link" onClick={openRanking}>ランキングを見る <span>→</span></button></div><div className="hero-note"><kbd>Enter</kbd> または <kbd>Space</kbd> で遊びの設定へ</div></div><div className="hero-art"><div className="sun"/><div className="vertical-poem">{[featured.upper, featured.lower].join(' ').split(/\s+/).map((phrase, i) => <React.Fragment key={i}>{i > 0 && <br/>}{phrase}</React.Fragment>)}</div><div className="card-annotation">No. {String(featured.no).padStart(3, '0')} <span>{featured.poet}</span></div><div className="hero-counter"><strong>{poems.length}</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>;
+  const artwork = useMemo(() => cardArtwork(featured.no), [featured.no]);
+  const [cardSrc, setCardSrc] = useState<string>();
+  useEffect(() => {
+    if (!artwork) return;
+    const card = acquireCardImage(artwork);
+    let visible = true;
+    void card.ready.then(image => { if (visible) setCardSrc(image.src); });
+    return () => { visible = false; card.release(); };
+  }, [artwork]);
+  return <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌麿。</p><div className="hero-buttons"><button className="primary" ref={startButton} onClick={openSettings} aria-keyshortcuts="Enter Space">札を選んで遊ぶ <span>↗</span></button><button className="text-link" onClick={openRanking}>ランキングを見る <span>→</span></button></div><div className="hero-note"><kbd>Enter</kbd> または <kbd>Space</kbd> で遊びの設定へ</div></div><div className="hero-art">{artwork && <img className="hero-card-bg" src={cardSrc} alt="" aria-hidden="true" />}<div className="sun"/><div className="vertical-poem">{[featured.upper, featured.lower].join(' ').split(/\s+/).map((phrase, i) => <React.Fragment key={i}>{i > 0 && <br/>}{phrase}</React.Fragment>)}</div><div className="card-annotation">No. {String(featured.no).padStart(3, '0')} <span>{featured.poet}</span></div><div className="hero-counter"><strong>{poems.length}</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>;
 }
 
 type RankingFilters = { competition: Competition | ''; mode: VerseMode | ''; limit: number | null };
