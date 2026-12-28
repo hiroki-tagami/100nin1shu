@@ -1,9 +1,10 @@
 // ランキングの表を表示する部品です。
 //
-// 列は「順位・名前・スコア・プレイモード・速度・ミス率」の6つです。
+// 列は「順位・名前・スコア・完走枚数・プレイモード・速度・ミス率・達成日時」の8つです。
 // 自分の記録があれば、その行まで自動でスクロールして目立たせます。
 
 import { useLayoutEffect, useRef } from 'react';
+import { formatAchievedAt } from '../format';
 import { formatMissRate, formatModeLabel, formatSpeed } from './ranking-labels';
 import type { RecordRow } from '../types';
 
@@ -17,7 +18,7 @@ type Props = {
 
 /**
  * 表の1行ぶんの表示。
- * 順位・名前・スコア・完走枚数・プレイモード・速度・ミス率の順に並びます。
+ * 順位・名前・スコア・完走枚数・プレイモード・速度・ミス率・達成日時の順に並びます。
  */
 function RankingRow({ row, index, current }: {
   /** この行の記録。 */
@@ -46,9 +47,13 @@ function RankingRow({ row, index, current }: {
       <span className="rank-detail rank-cards">{row.completed}<small> 枚</small></span>
 
       <span className="rank-mode">{formatModeLabel(row)}</span>
-      <span className="rank-detail">{formatSpeed(row)} <small>打/分</small></span>
+      <span className="rank-detail rank-speed" data-label="速度">
+        {formatSpeed(row)} <small>打/分</small>
+      </span>
       {/* ミス率は「正打＋ミス」から計算します（古い記録は「—」） */}
-      <span className="rank-detail">{formatMissRate(row)}</span>
+      <span className="rank-detail rank-miss" data-label="ミス率">{formatMissRate(row)}</span>
+      {/* 達成日時。並び順がスコア順なので、いつ達成したものかを確かめられます */}
+      <span className="rank-detail rank-date" data-label="達成日時">{formatAchievedAt(row.date)}</span>
     </div>
   );
 }
@@ -83,7 +88,7 @@ export function RankingTable({ rows, currentId }: Props) {
       {/* 表の見出し行。画面の読み上げでは各列の意味を伝えるので、ここは装飾扱いです */}
       <div className="rank-thead" aria-hidden="true">
         <span>順位</span><span>名前</span><span>スコア</span><span>完走枚数</span>
-        <span>プレイモード</span><span>速度</span><span>ミス率</span>
+        <span>プレイモード</span><span>速度</span><span>ミス率</span><span>達成日時</span>
       </div>
       {/* 記録があれば1行ずつ並べ、なければ「まだありません」を出します */}
       {rows.length

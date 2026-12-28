@@ -73,14 +73,24 @@
   .rank-speeds div { display:flex; align-items:baseline; gap:5px; }
   .rank-speeds dt { color:#a8b8ae; }
   .rank-speeds dd { margin:0; color:#e2dfcf; font-variant-numeric:tabular-nums; }
-  .rank-table .rank-thead { display:grid; grid-template-columns:44px 1fr 84px 66px 1.15fr 80px 62px; gap:8px; align-items:center;
+  /*
+   * 列の幅。
+   * 最後の1列は達成日時です。「2026/12/28 22:30」が1行に収まる幅（110px）を空けます。
+   */
+  .rank-table .rank-thead { display:grid;
+    grid-template-columns:44px minmax(0,1fr) 84px 66px minmax(0,1.1fr) 80px 62px 110px;
+    gap:8px; align-items:center;
     padding:8px 10px; color:#9aaba4; font:10px 'DM Mono',monospace; letter-spacing:.05em; border-bottom:1px solid #45534a; }
-  .rank-table .rank-row { grid-template-columns:44px 1fr 84px 66px 1.15fr 80px 62px; min-height:44px; padding:8px 10px; font-size:12px; }
+  .rank-table .rank-row { grid-template-columns:44px minmax(0,1fr) 84px 66px minmax(0,1.1fr) 80px 62px 110px;
+    min-height:44px; padding:8px 10px; font-size:12px; }
   .rank-table .rank-row .rank-mode { color:#c3cbbf; font-size:11px; }
   .rank-table .rank-row b { font:14px 'DM Mono'; color:#f0d8a3; }
   .rank-table .rank-row .rank-detail { color:#a8b8ae; }
   .rank-table .rank-cards { color:#e4dcc4; }
   .rank-table .rank-cards small { color:#9aa79f; font-size:10px; }
+  /* 達成日時。数字の幅をそろえ、日付と時刻の境目で折り返しません */
+  .rank-table .rank-detail.rank-date { color:#8fa196; font:11px 'DM Mono',monospace;
+    font-variant-numeric:tabular-nums; white-space:nowrap; }
   .rank-filters { display:flex; flex-wrap:wrap; gap:14px; margin:16px 0; align-items:end; }
   .rank-filters label { display:grid; gap:5px; color:#ebd9b3; font:600 13px/1.5 serif; }
   .rank-filters select,.rank-filters input { min-width:0; border:1px solid #aa9168; border-radius:4px;
@@ -122,16 +132,36 @@
   .setting-chip .chip-icon { display:grid; place-items:center; width:16px; height:16px; }
   .setting-chip .chip-icon i { display:block; width:12px; height:9px; }
   .setting-chip .chip-label { font:600 12px/1 sans-serif; }
-  @media (max-width:680px) {
+  /*
+   * 表が狭いときの並べ方。
+   *
+   * 8列を横に並べると1列あたりが潰れて読めなくなるため、1行を縦積みに組み直します。
+   * 判断は「画面の幅」ではなく「表の幅」で行います（コンテナクエリ）。
+   * ランキング画面では表が広く、結果画面では左右2列に並ぶため表が狭いからです。
+   */
+  .rank-table { container-type:inline-size; }
+  @container (max-width:700px) {
     .rank-table .rank-thead { display:none; }
     .rank-table .rank-row { grid-template-columns:40px 1fr auto; gap:4px 10px; }
     .rank-table .rank-row .rank-num { grid-row:1 / 3; }
     .rank-table .rank-row strong { grid-column:2; grid-row:1; }
     .rank-table .rank-row b { grid-column:3; grid-row:1; text-align:right; }
     .rank-table .rank-row .rank-mode { grid-column:2 / 4; grid-row:2; }
-    /* 3行目：完走枚数・速度・ミス率を横に並べます */
+    /* 3行目：完走枚数と速度。4行目：ミス率と達成日時 */
     .rank-table .rank-cards { grid-column:2; grid-row:3; }
-    .rank-table .rank-row .rank-detail:nth-of-type(3) { grid-column:3; grid-row:3; text-align:right; }
+    .rank-table .rank-speed { grid-column:3; grid-row:3; text-align:right; }
+    .rank-table .rank-miss { grid-column:2; grid-row:4; }
+    .rank-table .rank-date { grid-column:3; grid-row:4; text-align:right; }
+    /*
+     * 見出し行が消えるので、値の前に項目名を小さく添えます。
+     * 何の数字かが分かればよいので、読み上げの対象にはしません（内容は値だけで十分です）。
+     */
+    .rank-table .rank-detail[data-label]::before {
+      content:attr(data-label) ' ';
+      color:#82938b; font:500 10px/1.4 'Zen Kaku Gothic New',sans-serif; letter-spacing:.04em;
+    }
+  }
+  @media (max-width:680px) {
     .rank-filters { flex-direction:column; align-items:stretch; }
     .chip-row { gap:8px; }
   }
