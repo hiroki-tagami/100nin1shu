@@ -1,0 +1,11 @@
+{
+  "name": "uta-ranking",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-06-01",
+  "workers_dev": true,
+  "vars": { "GAME_ORIGIN": "https://hiroki-tagami.github.io" },
+  "durable_objects": {
+    "bindings": [{ "name": "RANKINGS", "class_name": "Rankings" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Rankings"] }]
+}

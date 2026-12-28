@@ -1,0 +1,125 @@
+import { DurableObject } from 'cloudflare:workers';
+
+const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [30, 60, 150, 300, 600] };
+const modes = ['upper', 'lower', 'full', 'split', 'recall'];
+const fields = 'id, name, completed, score, time, peakKpm, averageKpm, date';
+const condition = 'competition = ? AND mode = ? AND setting = ?';
+// 順位と同点時の並びを、結果画面・条件別・100首総合で共通にする。
+const order = `ORDER BY completed DESC, CASE WHEN competition = 'target' OR
+  (competition = 'hundred' AND completed = 100) THEN time ELSE 0 END ASC,
+  score DESC, date ASC, id ASC LIMIT 10`;
+
+class InputError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+function checkBoard(competition, mode, limit, allowAll = false) {
+  if (!Object.hasOwn(limits, competition) || !modes.includes(mode)) throw new InputError(400, '競技条件が不正です');
+  if (allowAll && competition === 'hundred' && limit === 'all') return [competition, mode];
+  if (!limits[competition].includes(limit)) throw new InputError(400, '時間・枚数が不正です');
+  return [competition, mode, limit];
+}
+function integer(n, max) { return Number.isSafeInteger(n) && n >= 0 && n <= max; }
+
+async function readRecord(request) {
+  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') throw new InputError(415, 'JSONが必要です');
+  const reader = request.body?.getReader();
+  if (!reader) throw new InputError(400, '記録がありません');
+  const chunks = new Uint8Array(4096);
+  let length = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (length + value.length > chunks.length) {
+      await reader.cancel();
+      throw new InputError(413, '記録が大きすぎます');
+    }
+    chunks.set(value, length);
+    length += value.length;
+  }
+  let row;
+  try { row = JSON.parse(new TextDecoder().decode(chunks.subarray(0, length))); }
+  catch { throw new InputError(400, 'JSONが不正です'); }
+  if (!row || typeof row !== 'object') throw new InputError(400, '記録が不正です');
+  const group = checkBoard(row.competition, row.mode, row.limit);
+  if (typeof row.id !== 'string' || !/^[0-9a-f]{32}$/.test(row.id) ||
+      typeof row.token !== 'string' || !/^[0-9a-f]{64}$/.test(row.token) ||
+      typeof row.name !== 'string' || !row.name.trim() || row.name.length > 12 || /[\u0000-\u001f\u007f]/u.test(row.name) ||
+      !integer(row.revision, 1e6) || !integer(row.score, 1e9) ||
+      !Number.isFinite(row.time) || row.time <= 0 || !integer(row.completed, row.competition === 'fixed' ? 100000 : 100) ||
+      (row.competition === 'target' && row.completed !== row.limit) ||
+      !integer(row.peakKpm, 1e7) || !integer(row.averageKpm, 1e7)) throw new InputError(400, '記録が不正です');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(row.token));
+  const owner = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+  return { row, group, owner };
+}
+
+export class Rankings extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS records (
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL, competition TEXT NOT NULL,
+      mode TEXT NOT NULL, setting INTEGER NOT NULL, name TEXT NOT NULL, completed INTEGER NOT NULL,
+      score INTEGER NOT NULL, time REAL NOT NULL, peakKpm INTEGER NOT NULL, averageKpm INTEGER NOT NULL, date INTEGER NOT NULL
+    )`);
+    this.sql.exec('CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting)');
+  }
+  top(group) {
+    const where = group.length === 3 ? condition : 'competition = ? AND mode = ?';
+    return this.sql.exec(`SELECT ${fields} FROM records WHERE ${where} ${order}`, ...group).toArray();
+  }
+  record({row, group, owner}) {
+    return this.ctx.storage.transactionSync(() => {
+      const old = this.sql.exec('SELECT owner, competition, mode, setting FROM records WHERE id=?', row.id).toArray()[0];
+      if (old) {
+        if (old.owner !== owner || old.competition !== row.competition || old.mode !== row.mode || old.setting !== row.limit) {
+          throw new InputError(409, '記録を変更できません');
+        }
+        // 再送では加点しない。先に届いた新しい名前も古いリクエストで上書きしない。
+        this.sql.exec('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?',
+          row.name.trim(), row.revision, row.id, row.revision);
+      } else {
+        this.sql.exec('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', row.id, owner, row.revision, ...group,
+          row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, Date.now());
+        this.sql.exec(`DELETE FROM records WHERE ${condition} AND id NOT IN
+          (SELECT id FROM records WHERE ${condition} ${order})`, ...group, ...group);
+      }
+      return this.top(group);
+    });
+  }
+  async fetch(request) {
+    try {
+      if (request.method === 'POST') return Response.json(this.record(await readRecord(request)));
+      const q = new URL(request.url).searchParams;
+      const raw = q.get('limit');
+      return Response.json(this.top(checkBoard(q.get('competition'), q.get('mode'), raw === 'all' ? raw : Number(raw), true)));
+    } catch (error) {
+      if (!(error instanceof InputError)) throw error;
+      return Response.json({ error: error.message }, { status: error.status });
+    }
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const headers = new Headers({ 'Cache-Control': 'no-store', 'Vary': 'Origin' });
+    if (new URL(request.url).pathname !== '/api/rankings') return new Response('Not found', {status: 404, headers});
+    const origin = request.headers.get('Origin');
+    if (origin && origin !== env.GAME_ORIGIN) return new Response('Origin not allowed', {status: 403, headers});
+    if (origin) headers.set('Access-Control-Allow-Origin', origin);
+    if (request.method === 'OPTIONS') {
+      headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      headers.set('Access-Control-Allow-Headers', 'Content-Type');
+      return new Response(null, {status: 204, headers});
+    }
+    if (!['GET', 'POST'].includes(request.method)) return new Response('Method not allowed', {status: 405, headers});
+    try {
+      const id = env.RANKINGS.idFromName('shared-v1');
+      const result = await env.RANKINGS.get(id).fetch(request);
+      headers.set('Content-Type', 'application/json; charset=utf-8');
+      return new Response(result.body, {status: result.status, headers});
+    } catch {
+      return Response.json({error: 'ランキングを利用できません'}, {status: 503, headers});
+    }
+  },
+};
