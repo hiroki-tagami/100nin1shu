@@ -21,8 +21,8 @@
     gap:16px clamp(18px,3vw,34px); margin-bottom:20px; }
   .menu-grid > fieldset { min-width:0; }
   /*
-   * 100首モードなどは、1行目に条件（持ち時間・枚数）と出題の札を左右に置きます。
-   * 条件はいちばん先に選ぶものなので、競技のタイルのすぐ下に来るようにしています。
+   * 100首モードなどは、1行目に条件（持ち時間・枚数）を出し、
+   * 2行目に出題の札を横幅いっぱいに並べます。条件は競技タイルのすぐ下に来ます。
    *
    * 競技かるたモードは「枚数・持ち時間」「読唱の速さ・札の見た目」を2列×2行にそろえ、
    * 音の設定だけを最後に横幅いっぱいで置きます。
@@ -31,6 +31,8 @@
   .menu-grid.is-karuta { align-items:start; }
   .menu-grid.is-karuta > .sound-options { grid-column:1 / -1; padding-top:14px; border-top:1px solid #3b4c42; }
   .menu-grid > .competition-detail { margin:0; }
+  /* 出題の札は、元のデザインどおり2列をまたいで横幅いっぱいに並べます */
+  .menu-grid > .course-picker { grid-column:1 / -1; }
 
   @media (max-width:760px) { .menu-grid { grid-template-columns:minmax(0,1fr); } }
 
@@ -209,9 +211,7 @@
   .karuta-menu fieldset { border:0; margin:0; padding:0; min-width:0; }
   .karuta-menu legend,.sound-options h3 { margin:0 0 10px; padding:0; color:#eadab8;
     font:600 15px/1.5 'Shippori Mincho',serif; letter-spacing:.1em; }
-  /* 出題の札。列の幅に合わせて自動で折り返し、札が細くなりすぎないようにします */
-  .course-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(62px,1fr));
-    gap:clamp(6px,1.4vw,15px); }
+  .course-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(6px,1.4vw,15px); }
   .paper-choice { position:relative; cursor:pointer; min-width:0; }
   .paper-choice input { position:absolute; inline-size:1px; block-size:1px; opacity:0; }
   .course-card { display:grid; grid-template-rows:52px auto auto; justify-items:center;
@@ -269,7 +269,7 @@
   .compact .sound-options { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
   .compact .sound-options h3 { margin:0; }
   @media (hover:hover) and (prefers-reduced-motion:no-preference) { .paper-choice:hover .course-card { transform:translateY(-3px); } }
-  @media (max-width:710px) {
+  @media (max-width:710px) { .course-row { grid-template-columns:repeat(3,minmax(0,1fr)); }
     .course-card { grid-template-rows:38px auto auto; } }
   @media (max-width:420px) { .course-row { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   .half-label { color:#555b49; font-size:12px; letter-spacing:.12em; }

@@ -53,7 +53,7 @@ function CoursePicker({ value, onChange }: {
   onChange: (value: VerseMode) => void;
 }) {
   return (
-    <fieldset>
+    <fieldset className="course-picker">
       <legend>出題の札を選ぶ</legend>
       <div className="course-row">
         {verseModes.map(key => {
