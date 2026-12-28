@@ -8,7 +8,7 @@ import { acquireCardImage, cardArtwork } from '../poem-cards';
 import type { Poem } from '../poem-text';
 
 /** 画像の読み込みに失敗したときに出す代替表示。 */
-function ImageFallback({ poet }: { poet: string }) {
+function ImageFallback() {
   return <span className="card-unavailable">読み札を見る ↗</span>;
 }
 
@@ -37,7 +37,7 @@ export function PoetCard({ poem }: { poem: Poem }) {
         <a href={artwork.source} target="_blank" rel="noreferrer"
            aria-label={poem.poet + 'の読み札と権利情報を開く'}>
           {failed
-            ? <ImageFallback poet={poem.poet} />
+            ? <ImageFallback />
             : <img src={src} alt={poem.poet + 'の読み札'} width="87" height="120"
                    decoding="async" onError={() => setFailed(true)} />}
         </a>

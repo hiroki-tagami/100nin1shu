@@ -149,8 +149,12 @@ export const rankingTopCount = 100;
 export const resultTopCount = 10;
 
 /** ランキングAPIの接続先。ビルド時の環境変数があればそちらを使います。 */
-export const rankingEndpoint =
-  (import.meta.env.VITE_RANKING_API_URL as string | undefined) || '/api/rankings';
+export const rankingEndpoint = readRankingEndpoint();
+
+function readRankingEndpoint() {
+  const configured = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_RANKING_API_URL;
+  return configured || '/api/rankings';
+}
 
 /** 入力速度を測る時間の幅（ミリ秒）。 */
 export const speedWindowMs = 5000;
