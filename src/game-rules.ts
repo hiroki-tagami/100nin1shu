@@ -151,6 +151,11 @@ export const resultTopCount = 10;
 /** ランキングAPIの接続先。ビルド時の環境変数があればそちらを使います。 */
 export const rankingEndpoint = readRankingEndpoint();
 
+/**
+ * ランキングAPIのURLを決めます。
+ * 公開先が同じドメインなら /api/rankings を、
+ * 別サーバーに置く場合は VITE_RANKING_API_URL を使います。
+ */
 function readRankingEndpoint() {
   const configured = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_RANKING_API_URL;
   return configured || '/api/rankings';

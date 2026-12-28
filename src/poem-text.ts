@@ -34,11 +34,14 @@ const whitespace = /^\s$/u;
  * 最後まで矛盾なく対応できなければ null を返します。
  */
 export function alignPoem(upper: string, lower: string, reading: string): PoemUnit[][] | null {
+  /** 照合する本文。上の句と下の句の間に改行を入れています。 */
   const text = upper + '\n' + lower;
+  /** 空白を取り除いた読み。 */
   const kana = reading.replace(/\s+/gu, '');
   const units = searchAlignment(text, kana);
   if (!units) return null;
 
+  /** 改行の位置。ここが上の句と下の句の境目です。 */
   const split = units.findIndex(unit => unit.text === '\n');
   return [units.slice(0, split), units.slice(split + 1)];
 }

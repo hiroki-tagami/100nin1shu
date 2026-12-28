@@ -26,6 +26,7 @@ export type TypingMetrics = {
  * ミス率 = ミス ÷ (正打 + ミス) です。
  */
 export function typingMetrics(correct: number, misses: number, seconds: number): TypingMetrics {
+  /** 打った回数の合計（正打＋ミス）。ミス率の分母になります。 */
   const attempts = correct + misses;
   return {
     missRate: attempts ? (100 * misses / attempts).toFixed(1) : '0.0',
@@ -39,6 +40,7 @@ export function typingMetrics(correct: number, misses: number, seconds: number):
  * 開始から5秒未満のときは、実際にプレイした時間で割ります。
  */
 export function windowKpm(count: number, elapsedMs: number) {
+  /** 割る時間。開始直後は5秒より短い実際の時間を使います。 */
   const windowMs = Math.min(speedWindowMs, elapsedMs);
   return windowMs > 0 ? count * 60000 / windowMs : 0;
 }
@@ -48,6 +50,7 @@ export function windowKpm(count: number, elapsedMs: number) {
  * 100正打/分で基本点の10%、250正打/分で上限の25%です。
  */
 export function speedPointsFor(basePoints: number, kpm: number) {
+  /** 加点の上限を超えないようにした速度。 */
   const capped = Math.min(kpm, speedBonusCapKpm);
   return Math.round(basePoints * capped / 1000);
 }
@@ -72,6 +75,7 @@ export type TimeBonusResult = {
  * 上限を超えた秒数は 1秒 = 10点 として点数に変わります。
  */
 export function allocateTimeBonus(remainingBefore: number, bonusSeconds: number): TimeBonusResult {
+  /** あと何秒まで延長できるか。上限に達していれば0です。 */
   const room = Math.max(0, timeBonusCeiling - remainingBefore);
   const addedSeconds = Math.min(bonusSeconds, room);
   const convertedPoints = (bonusSeconds - addedSeconds) * pointsPerExcessSecond;

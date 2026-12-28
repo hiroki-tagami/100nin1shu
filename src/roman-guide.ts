@@ -82,8 +82,11 @@ const consonant = /^[bcdfghjklmpqrstvwxyz]/;
  */
 export function compileReading(reading: string) {
   // JSON の空白は編集用の区切りなので、判定の前に取り除きます。
+  /** 空白を取り除いた読み。判定はこの文字列で行います。 */
   const kana = reading.replace(/\s+/gu, '');
+  /** かなの各位置から打てる綴りの一覧。 */
   const edges: Edge[][] = Array.from({ length: kana.length + 1 }, () => []);
+  /** かなの各位置からのお手本（ガイド）。 */
   const guide: GuidePart[][] = Array.from({ length: kana.length + 1 }, () => []);
 
   // 後ろから順に「この位置から打てる綴り」を積み上げていきます。
@@ -170,7 +173,9 @@ function searchPath(kana: string, edges: Edge[][], guide: GuidePart[][], input: 
  * 「ち」を chi でも ti でも打てるため、文字数ではなくキー数から計算します。
  */
 export function completedKana(parts: GuidePart[], typedLength: number) {
+  /** 打ち終わったかなの数。 */
   let count = 0;
+  /** まだ数えていないキー数。 */
   let remaining = typedLength;
   for (const part of parts) {
     if (remaining < part.keys.length) break;
