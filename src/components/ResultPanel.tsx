@@ -42,7 +42,7 @@ type Props = {
   placement: number;
   /** 名前の入力欄の中身。 */
   name: string;
-  /** サーバーに送信済みの名前。 */
+  /** いまサーバーに登録されている名前（ランキングに表示されている名前）。 */
   submittedName: string;
   /** 名前が入力されたとき。 */
   onChangeName: (name: string) => void;
@@ -88,7 +88,7 @@ function RecallSummary({ done, hinted }: {
 function NameForm({ name, submittedName, onChange, onSubmit }: {
   /** 入力欄の中身。 */
   name: string;
-  /** 送信済みの名前。 */
+  /** いまサーバーに登録されている名前（ランキングに表示されている名前）。 */
   submittedName: string;
   onChange: (name: string) => void;
   onSubmit: () => void;
@@ -101,8 +101,12 @@ function NameForm({ name, submittedName, onChange, onSubmit }: {
         <input value={name} placeholder={defaultName} maxLength={nameMaxLength}
                onChange={event => onChange(event.target.value)} />
       </label>
-      {/* 送信済みの名前と同じときは押せないようにします */}
+      {/* 入力中の名前が、いま登録されている名前と同じときは押せないようにします */}
       <button disabled={resolved === submittedName} onClick={onSubmit}>名前を反映</button>
+      {/* ランキングに載っている名前をそのまま見せて、反映されたかを確かめられるようにします */}
+      <small className="save-current">
+        {submittedName ? `ランキングの表示：${submittedName}` : 'まだ名前が反映されていません'}
+      </small>
     </div>
   );
 }

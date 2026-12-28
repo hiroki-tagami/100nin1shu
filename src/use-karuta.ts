@@ -1,24 +1,27 @@
 // 競技かるたモードの進行をまとめたフックです。
 //
 // 1枚あたりの流れは次のとおりです。
-//   1. 読手が上の句を一文字ずつ読む
-//   2. 読唱が終わったら、矢印キーで札を選ぶ
-//   3. Enter で決定 → その札の下の句をタイピング
-//   4. 打ち切った瞬間に正誤が分かる
-//   5. 正解なら札が消え、次の札へ。不正解なら時間を失って選び直し
+//   1. 読手が上の句を一文字ずつ読む（読み終わりを待たずに打ち始められます）
+//   2. 読まれた上の句の下の句を、盤面から探して打つ
+//   3. 打ち切った瞬間に判定する。打つまで正誤は分からない
+//   4. 正解なら札が消え、次の札へ。時間切れで終了
 //
-// 「最後まで打たないと分からない」ことが、このモードの面白さです。
+// 実際の競技かるたでは、札を「選ぶ」操作はありません。
+// 読まれた歌の下の句が書かれた札を、その場で打ち抜くだけです。
+// そのため、最初からどの札にも打ち込めるようにしています。
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
-import { karutaAfterglowMs, karutaPointsPerCard, karutaPointsPerSecond, speedWindowMs } from './game-rules';
+import {
+  karutaJudgeHoldMs, karutaMistakeHoldMs, karutaPointsPerCard, karutaPointsPerSecond, speedWindowMs,
+} from './game-rules';
 import type { KarutaReadSpeed } from './game-rules';
-import { drawCards, poemReadSteps } from './karuta-reader';
-import { alignPoem, allPoems, poemReading, upperReadingLength } from './poem-text';
+import { drawCards, lowerReadingOf, poemReadSteps, readingOrder } from './karuta-reader';
+import { allPoems } from './poem-text';
 import { compileReading, completedKana } from './roman-guide';
 import { typingMetrics, windowKpm } from './scoring';
 import { playKeySound } from './sounds';
-import type { Screen } from './types';
+import type { GuidePart, Screen } from './types';
 
 /** useKaruta を呼ぶときに渡す値。 */
 type Options = {
@@ -36,29 +39,63 @@ type Options = {
   soundOn: boolean;
   /** 音を出すための AudioContext。 */
   audioRef: React.MutableRefObject<AudioContext | null>;
-  /** 盤面の要素（フォーカスを当てるのに使います）。 */
+  /** 盤面の要素（フォーカスと、ミスしたときの揺れに使います）。 */
   boardRef: React.RefObject<HTMLDivElement | null>;
+  /**
+   * 競技かるたモードが選ばれているか。
+   * 選ばれていないときは、時計もキー入力も動かしません。
+   *
+   * use-round と同じ考え方です。止めておかないと、ほかの競技を遊んでいるときにも
+   * このフックの時計が動き、締切（未設定＝0）を過ぎたと判断して
+   * すぐ結果画面へ飛んでしまいます。
+   */
+  enabled?: boolean;
 };
+
+/** 入力に合っている1枚の札。 */
+export type KarutaMatch = {
+  /** 札の番号。 */
+  no: number;
+  /** 先頭からのローマ字ガイド。 */
+  guide: GuidePart[];
+  /** ガイドのキーをつないだ文字列。打ち切ったかの判定に使います。 */
+  keys: string;
+  /** 打ち終えたかなの数。文字の色分けに使います。 */
+  doneKana: number;
+};
+
+/** 入力と照らし合わせて、1枚の札の候補を作ります。合わなければ null です。 */
+function matchCard(no: number, reading: string, input: string): KarutaMatch | null {
+  const guide = compileReading(reading)(input);
+  if (!guide) return null;
+  return {
+    no,
+    guide,
+    keys: guide.map(part => part.keys).join(''),
+    // 打ち終えたかなの数は、ガイドの先頭から数えます（「きゃ」のような2文字のかなも1音です）。
+    doneKana: completedKana(guide, input.length),
+  };
+}
 
 /** 競技かるたモードの状態と操作を返します。 */
 export function useKaruta(options: Options) {
   const { screen, setScreen, cardCount, roundSeconds, readSpeed, soundOn, audioRef, boardRef } = options;
-  const playing = screen === 'play';
+  /** このモードが有効か（ほかの競技を選んでいるときは false）。 */
+  const enabled = options.enabled !== false;
+  const playing = screen === 'play' && enabled;
 
   // --- 盤面 ---------------------------------------------------------------
-  /** 盤面の札。最初に選んだ枚数ぶんだけ並びます。 */
+  /** 盤面の札。最初に選んだ枚数ぶんだけ、無作為な順番で並びます。 */
   const [cards, setCards] = useState(allPoems);
   /** まだ取られていない札の番号。 */
   const [remaining, setRemaining] = useState<number[]>([]);
   /** すでに取った札の番号。 */
   const [taken, setTaken] = useState<number[]>([]);
-  /** いま選んでいる札の位置（盤面の並び順）。 */
-  const [selected, setSelected] = useState(0);
 
   // --- 読唱 ---------------------------------------------------------------
   /** 読手が表示している文字列。 */
   const [readText, setReadText] = useState('');
-  /** 読唱が終わったか。true なら下の句を打てます。 */
+  /** 読唱が終わったか。 */
   const [readFinished, setReadFinished] = useState(false);
   /** 読唱の進み具合（0〜1）。 */
   const [readProgress, setReadProgress] = useState(0);
@@ -68,11 +105,11 @@ export function useKaruta(options: Options) {
   const steps = useRef<{ text: string; delayMs: number }[]>([]);
   /** 読唱のタイマー。片づけに使います。 */
   const readTimer = useRef<number | null>(null);
+  /** 次の札へ進む予約。正解した直後に待つ時間を、片づけられるように保持します。 */
+  const advanceTimer = useRef<number | null>(null);
 
   // --- 入力 ---------------------------------------------------------------
-  /** 決定した札の番号。null ならまだ選んでいません。 */
-  const [chosenNo, setChosenNo] = useState<number | null>(null);
-  /** いま打った文字列。 */
+  /** ここまで打った文字列。 */
   const [typed, setTyped] = useState('');
   /**
    * 打った文字列の最新値。
@@ -82,19 +119,20 @@ export function useKaruta(options: Options) {
    * 入力のたびに即座に更新される箱（ref）にも同じ値を持たせます。
    */
   const typedRef = useRef('');
-  /**
-   * 決定した札の番号の最新値。
-   * typed と同じ理由で、state の反映を待たずに判定へ渡せるようにしています。
-   */
-  const chosenRef = useRef<number | null>(null);
-  /** 直前の判定結果。正解・不正解の表示に使います。 */
-  const [judgement, setJudgement] = useState<'correct' | 'wrong' | null>(null);
+  /** 直前の判定結果。正解・ミスの表示に使います。 */
+  const [judgement, setJudgement] = useState<'correct' | 'miss' | null>(null);
   /** ミスした回数の合計。 */
   const [mistakes, setMistakes] = useState(0);
   /** 正しく打てたキーの合計。 */
   const [correctKeys, setCorrectKeys] = useState(0);
   /** ミスの表示を出すか。 */
   const [showMiss, setShowMiss] = useState(false);
+  /**
+   * 次に打つ1音のローマ字（ヒント）を出すか。
+   * 競技かるたでは「読まれた歌の下の句を自分で見つける」ことが遊びなので、
+   * お手本は最初から出しません。Enter を押したときだけ、次の1音を出します。
+   */
+  const [hintOn, setHintOn] = useState(false);
   /** プレイ中の経過時間（秒）。 */
   const [liveSeconds, setLiveSeconds] = useState(0);
   /** 残り時間（秒）。 */
@@ -113,50 +151,70 @@ export function useKaruta(options: Options) {
   const recentKeys = useRef<number[]>([]);
   /** これまでの最高速度。 */
   const peakKpm = useRef(0);
+  /** ミスの揺れ。続けてミスしたときに前の揺れを止めるために保持します。 */
+  const missShake = useRef<Animation | null>(null);
+  /** ミスの表示を消すタイマー。打ち直しのたびに延ばし直します。 */
+  const missTimer = useRef<number | null>(null);
 
-  // --- 決定した札の読み ------------------------------------------------
-  /** 決定した札のデータ。 */
-  const chosen = useMemo(
-    () => (chosenNo === null ? null : allPoems.find(poem => poem.no === chosenNo) ?? null),
-    [chosenNo],
-  );
-
-  /** 決定した札の下の句の読み（空白なし）。 */
-  const lowerReading = useMemo(() => {
-    if (!chosen) return '';
-    const lines = alignPoem(chosen.upper, chosen.lower, chosen.reading);
-    const boundary = upperReadingLength(chosen, lines);
-    const whole = poemReading(chosen);
-    return boundary === null ? whole : whole.slice(boundary);
-  }, [chosen]);
+  // --- 読み ---------------------------------------------------------------
+  /** 札の番号ごとの下の句の読み。毎回計算し直さないよう、一度だけ作ります。 */
+  const lowerReadings = useMemo(() => {
+    const table = new Map<number, string>();
+    for (const poem of allPoems) table.set(poem.no, lowerReadingOf(poem.no));
+    return table;
+  }, []);
 
   /**
-   * 入力が正しいかを調べる関数。
-   * 判定の瞬間は「いま打った文字」で調べたいので、typeKey では
-   * この match ではなく lowerReading から作り直して使います。
+   * いまの入力に合っている札の一覧。
+   *
+   * 下の句が同じ字で始まる札は複数あります（「あきの」「あきかぜ」など）。
+   * 打ち進めている間は、そのすべてを候補として同時に扱います。
+   * 最後まで打ち切ったときに初めて、どれが正解だったかが確定します。
    */
-  const match = useMemo(
-    () => (lowerReading ? compileReading(lowerReading) : null),
-    [lowerReading],
-  );
+  const matches = useMemo<KarutaMatch[]>(() => {
+    const found: KarutaMatch[] = [];
+    for (const no of remaining) {
+      const reading = lowerReadings.get(no);
+      if (!reading) continue;
+      const match = matchCard(no, reading, typed);
+      if (match) found.push(match);
+    }
+    return found;
+  }, [remaining, typed, lowerReadings]);
 
-  /** いま表示すべきローマ字ガイド。 */
-  const guideParts = match ? match(typed) ?? match('') ?? [] : [];
-  /** ガイド全体のキー数。 */
-  const guideLength = guideParts.reduce((total, part) => total + part.keys.length, 0);
-  /** 本文のどこまで打ち終えたか。 */
-  const kanaPosition = match ? completedKana(guideParts, typed.length) : 0;
+  /**
+   * お手本にする1枚。
+   * 打ち手が打ちたいのは「読まれた札」の下の句なので、それを優先します。
+   * 打った文字が読まれた札から外れたときだけ、残った候補の先頭に切り替えます。
+   */
+  const active = matches.find(match => match.no === readingNo) ?? matches[0] ?? null;
+
+  /**
+   * 次に打つ1音のローマ字。
+   *
+   * 画面には出さず、Enter でヒントを出したときだけ使います。
+   * 下の句のお手本を最初から出すと、読まれた歌がどれか分かってしまうためです。
+   * 「し」の途中（s まで打った）など、打ちかけの音は残りのキーを返します。
+   */
+  const nextKeys = useMemo(() => {
+    if (!active) return '';
+    let rest = typed.length;
+    for (const part of active.guide) {
+      if (rest < part.keys.length) return part.keys.slice(rest);
+      rest -= part.keys.length;
+    }
+    return '';
+  }, [active, typed]);
 
   // --- 読唱の実行 ---------------------------------------------------------
-  // 読唱が終わったら、タイマーを止めて「打てる状態」にします。
-  const finishReading = () => {
+  // 読唱が終わったら、タイマーを止めて「読み終わった」状態にします。
+  function finishReading() {
+    if (readTimer.current !== null) window.clearTimeout(readTimer.current);
     readTimer.current = null;
     setReadText(steps.current.map(step => step.text).pop() ?? '');
     setReadProgress(1);
     setReadFinished(true);
-    // 余韻を置いてから、入力を受け付けたまま次の操作へ移ります。
-    window.setTimeout(() => setReadFinished(true), karutaAfterglowMs);
-  };
+  }
 
   /** 読唱を最初から再生します。 */
   function startReading(no: number) {
@@ -199,11 +257,15 @@ export function useKaruta(options: Options) {
     tick();
   }
 
-  /** 読唱を止めます（画面を離れるとき）。 */
+  /** 読唱と、次の札へ進む予約を止めます（画面を離れるとき）。 */
   function stopReading() {
     if (readTimer.current !== null) {
       window.clearTimeout(readTimer.current);
       readTimer.current = null;
+    }
+    if (advanceTimer.current !== null) {
+      window.clearTimeout(advanceTimer.current);
+      advanceTimer.current = null;
     }
   }
 
@@ -211,25 +273,29 @@ export function useKaruta(options: Options) {
 
   // --- 操作 ---------------------------------------------------------------
 
+  /** 打っている文字を消します。判定の表示は残します（正解の余韻を消さないため）。 */
+  function clearTyping() {
+    typedRef.current = '';
+    setTyped('');
+    setShowMiss(false);
+    setHintOn(false);
+  }
+
   /** 記録をすべて消して初期状態に戻します。 */
   function resetRound() {
     stopReading();
+    if (missTimer.current !== null) window.clearTimeout(missTimer.current);
+    missTimer.current = null;
+    missShake.current?.cancel();
+    missShake.current = null;
     setCards(allPoems);
     setRemaining([]);
     setTaken([]);
-    setSelected(0);
-    setReadText('');
-    setReadFinished(false);
-    setReadProgress(0);
     setReadingNo(null);
-    chosenRef.current = null;
-    setChosenNo(null);
-    setTyped('');
-    typedRef.current = '';
+    clearTyping();
     setJudgement(null);
     setMistakes(0);
     setCorrectKeys(0);
-    setShowMiss(false);
     setLiveSeconds(0);
     setLeft(roundSeconds);
     setScore(0);
@@ -264,66 +330,89 @@ export function useKaruta(options: Options) {
   }
 
   /**
-   * 残っている札から、次の読み札を選びます。
+   * 次に読む札を選びます。
+   * 同じ札を続けて読まないようにするだけなので、順番はその都度混ぜ直します。
    * 残り札を引数で受け取れるのは、判定直後の古い state を避けるためです。
    */
-  function nextReading(from: number[] = remaining) {
-    const nextNo = from.find(no => no !== readingNo) ?? from[0];
+  function nextReading(from: number[]) {
+    const candidates = from.filter(no => no !== readingNo);
+    const nextNo = readingOrder(candidates.length ? candidates : from)[0];
     if (nextNo === undefined) {
       finishAt(performance.now());
       return;
     }
-    setSelected(cards.findIndex(poem => poem.no === nextNo));
     startReading(nextNo);
   }
 
-  /** 札を決定し、その下の句を打つ段階へ進みます。 */
-  function chooseCard() {
-    if (!readFinished) return;
-    const poem = cards[selected];
-    if (!poem) return;
-    // すでに取った札は選べません。
-    if (!remaining.includes(poem.no)) return;
+  /** ミスしたときに盤面を左右に小さく揺らします。 */
+  function shakeBoard() {
+    missShake.current?.cancel();
+    const board = boardRef.current;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!board?.animate || reduced) return;
 
-    chosenRef.current = poem.no;
-    setChosenNo(poem.no);
-    setTyped('');
-    typedRef.current = '';
-    setJudgement(null);
+    // 同じ要素のまま再生し直すので、連続ミスでも入力を妨げません。
+    missShake.current = board.animate(
+      [0, -4, 4, -3, 3, -1, 0].map(x => ({ transform: `translateX(${x}px)` })),
+      { duration: 200, easing: 'linear' },
+    );
+  }
+
+  /** ミスを記録し、盤面を揺らして「ミス」と表示します。 */
+  function registerMiss() {
+    setMistakes(value => value + 1);
+    setShowMiss(true);
+    setJudgement('miss');
+    shakeBoard();
+
+    if (missTimer.current !== null) window.clearTimeout(missTimer.current);
+    missTimer.current = window.setTimeout(() => {
+      setShowMiss(false);
+      setJudgement(current => (current === 'miss' ? null : current));
+    }, karutaMistakeHoldMs);
   }
 
   /**
-   * 判定を行い、正解なら札を取ります。
+   * 下の句を打ち切ったときに呼ばれます。
    *
-   * 「どの札を打ったか」は引数で受け取ります。state の chosenNo を見ると、
-   * 打ち終えた直後の1回だけ古い値（null）を参照してしまうためです。
+   * 「どの札を打ち切ったか」は引数で受け取ります。打ち切った直後の state はまだ古いためです。
+   * 読まれた札を打ち切っていれば正解で、札が盤面から消えます。
+   * 読まれた札ではない札を打ち切ったときは失敗です。札は取らず、
+   * 打った文字をすべて取り消して「何も打っていない状態」に戻します。
    */
-  function judge(cardNo: number, now: number) {
-    setJudgement('correct');
-    // 取った札を盤面から消します。
-    const nextRemaining = remaining.filter(no => no !== cardNo);
-    setRemaining(nextRemaining);
-    setTaken([...taken, cardNo]);
+  function finishCard(cardNos: number[], now: number) {
+    // 本来の競技かるたと同じく、読まれた歌ではない札を取ったら「お手つき」です。
+    // 下の句の先頭が同じ札を打ち進め、短いほうを先に打ち切ったときに起きます。
+    const isCorrect = readingNo === null || cardNos.includes(readingNo);
 
-    // 1枚取るごとに基本点が入り、早く取り切るほど残り時間ボーナスが増えます。
-    const remainingSeconds = Math.max(0, Math.ceil((deadline.current - now) / 1000));
-    const cardPoints = karutaPointsPerCard;
-    const timeBonus = nextRemaining.length === 0 ? remainingSeconds * karutaPointsPerSecond : 0;
-    setScore(previous => previous + cardPoints + timeBonus);
-
-    if (nextRemaining.length === 0) {
-      finishAt(now);
+    if (!isCorrect) {
+      // 失敗しても盤面は変えません。入力だけを消し、最初の状態から打ち直せます。
+      clearTyping();
+      registerMiss();
       return;
     }
 
-    chosenRef.current = null;
-    setChosenNo(null);
-    setTyped('');
-    typedRef.current = '';
-    window.setTimeout(() => {
+    const nextRemaining = remaining.filter(no => !cardNos.includes(no));
+    setRemaining(nextRemaining);
+    setTaken(list => [...list, ...cardNos]);
+
+    // 1枚取るごとに基本点が入り、早く取り切るほど残り時間ボーナスが増えます。
+    const remainingSeconds = Math.max(0, Math.ceil((deadline.current - now) / 1000));
+    const cardPoints = karutaPointsPerCard * cardNos.length;
+    const timeBonus = nextRemaining.length === 0 ? remainingSeconds * karutaPointsPerSecond : 0;
+    setScore(previous => previous + cardPoints + timeBonus);
+    setJudgement('correct');
+    clearTyping();
+
+    // 正解の余韻を少し置いてから次の札へ進みます。
+    if (advanceTimer.current !== null) window.clearTimeout(advanceTimer.current);
+    advanceTimer.current = window.setTimeout(() => {
+      advanceTimer.current = null;
       setJudgement(null);
       nextReading(nextRemaining);
-    }, 500);
+    }, karutaJudgeHoldMs);
+
+    if (nextRemaining.length === 0) finishAt(now);
   }
 
   // --- 時計 ---------------------------------------------------------------
@@ -354,7 +443,8 @@ export function useKaruta(options: Options) {
     }
     if (startedReading.current || !remaining.length) return;
     startedReading.current = true;
-    startReading(remaining[0]);
+    const first = readingOrder(remaining)[0];
+    if (first !== undefined) startReading(first);
   }, [playing, remaining.length]);
 
   // --- キー入力 -----------------------------------------------------------
@@ -373,16 +463,21 @@ export function useKaruta(options: Options) {
       prepareRound();
       return;
     }
+    // Backspace は「いまの入力をまるごと取り消す」操作です。
+    // 1文字ずつ消すのではなく、ほかの札に打ち直せる状態へ戻します。
     if (event.key === 'Backspace') {
       event.preventDefault();
+      clearTyping();
+      setJudgement(null);
       return;
     }
-    // 札を選ぶ段階（まだ決定していない）
-    if (chosenNo === null) {
-      if (handleSelection(event)) return;
+    // Enter は「次の1音」のヒントを出します。押しっぱなしで切り替わらないよう repeat を除きます。
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) setHintOn(on => !on);
       return;
     }
-    // 下の句を打つ段階
+    // Space は採点やスクロールの原因になるので受け付けません。
     if (event.key === ' ' || event.key === '　') {
       event.preventDefault();
       return;
@@ -392,102 +487,89 @@ export function useKaruta(options: Options) {
     typeKey(event.key.toLowerCase());
   }
 
-  /** 札の選択（矢印キーと Enter）。処理したら true を返します。 */
-  function handleSelection(event: KeyboardEvent) {
-    const move = selectionMove(event.key);
-    if (move !== 0) {
-      event.preventDefault();
-      moveSelection(move);
-      return true;
-    }
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      chooseCard();
-      return true;
-    }
-    return false;
-  }
-
-  /** 矢印キーに対応する移動量。-1 は前、1 は次、0 は移動なし。 */
-  function selectionMove(key: string) {
-    if (key === 'ArrowRight') return 1;
-    if (key === 'ArrowLeft') return -1;
-    return 0;
-  }
-
-  /** 選択位置を、まだ取られていない札の間で動かします。 */
-  function moveSelection(direction: number) {
-    const available = cards
-      .map((poem, position) => ({ poem, position }))
-      .filter(item => remaining.includes(item.poem.no));
-    if (!available.length) return;
-
-    const currentAt = available.findIndex(item => item.position === selected);
-    const nextAt = (currentAt + direction + available.length) % available.length;
-    setSelected(available[nextAt].position);
-  }
-
   /** 1文字ぶんの入力を判定します。 */
   function typeKey(key: string) {
     const now = performance.now();
-    // 直前の描画を待たずに、いま打った文字をそのまま使います。
-    const next = typedRef.current + key;
 
-    // 連続して打ったときに古い state を参照しないよう、判定関数を作り直します。
-    // compileReading は札1枚ぶんの読みしか扱わないため、この場での呼び出しでも十分速いです。
-    const judgeFn = lowerReading ? compileReading(lowerReading) : null;
-    const guide = judgeFn ? judgeFn(next) : null;
-    if (!judgeFn) return;
-    if (soundOn && audioRef.current) playKeySound(audioRef.current, guide === null);
-
-    if (guide === null) {
-      setMistakes(value => value + 1);
-      setShowMiss(true);
-      window.setTimeout(() => setShowMiss(false), 420);
+    // タイマー更新の直前に打たれた分も、制限時間を越えていれば採点しません。
+    if (now >= deadline.current) {
+      setLeft(0);
+      finishAt(deadline.current);
       return;
     }
 
+    // 直前の描画を待たずに、いま打った文字をそのまま使います。
+    const next = typedRef.current + key;
+    // 入力のたびに作り直します。古い state を参照しないためです。
+    const candidates = matchingCards(next);
+
+    if (soundOn && audioRef.current) playKeySound(audioRef.current, candidates.length === 0);
+
+    if (!candidates.length) {
+      // どの札の下の句にも続かない文字です。
+      registerMiss();
+      return;
+    }
+
+    setShowMiss(false);
     recentKeys.current = recentKeys.current.filter(time => time > now - speedWindowMs);
     recentKeys.current.push(now);
     peakKpm.current = Math.max(peakKpm.current,
       windowKpm(recentKeys.current.length, now - startedAt.current));
     setCorrectKeys(value => value + 1);
 
-    typedRef.current = next;
-    const complete = next === guide.map(part => part.keys).join('');
-    if (complete) {
-      // 最後まで打ち切って、初めて正解が分かります。
-      // 打ち切れた時点で「その札を正しく読めていた」と判定します。
-      setTyped(next);
-      const cardNo = chosenRef.current;
-      if (cardNo !== null) judge(cardNo, now);
+    // 打った文字がガイド全体と一致した札があれば、その札を取ります。
+    // 下の句が同じ字で始まる札が複数あっても、打ち切った時点で決まります。
+    const finished = candidates.filter(item => item.keys === next);
+    if (finished.length) {
+      typedRef.current = '';
+      setTyped('');
+      finishCard(finished.map(item => item.no), now);
       return;
     }
+
+    typedRef.current = next;
     setTyped(next);
+  }
+
+  /** いまの入力に合っている札を返します（判定用に、state ではなく引数から作ります）。 */
+  function matchingCards(input: string) {
+    const found: KarutaMatch[] = [];
+    for (const no of remaining) {
+      const reading = lowerReadings.get(no);
+      if (!reading) continue;
+      const match = matchCard(no, reading, input);
+      if (match) found.push(match);
+    }
+    return found;
   }
 
   // --- 画面に渡す値 -------------------------------------------------------
   /** ミス率・平均速度。 */
-  const measured = typingMetrics(correctKeys, mistakes, screen === 'result' ? elapsed.current : liveSeconds);
+  const measured = typingMetrics(correctKeys, mistakes, playing ? liveSeconds : elapsed.current);
   /** いまの入力速度。 */
   const speedNow = playing ? performance.now() : 0;
   const recentCount = playing
     ? recentKeys.current.filter(time => time > speedNow - speedWindowMs).length
     : 0;
   const speedKpm = Math.round(windowKpm(recentCount, speedNow - startedAt.current));
+  /** 正解に近づいた割合（%）。打ったキーがガイド全体の何割かを表します。 */
+  const progress = active && active.keys.length > 0
+    ? Math.min(100, Math.round(typed.length / active.keys.length * 100))
+    : 0;
 
   return {
     // 盤面
-    cards, remaining, taken, selected,
+    cards, remaining, taken,
     // 読唱
     readText, readFinished, readProgress, readingNo,
     // 入力
-    chosenNo, chosen, typed, judgement, showMiss,
-    lowerReading, guideParts, guideLength, kanaPosition,
+    typed, judgement, showMiss,
+    matches, nextKeys, hintOn, progress,
     // 成績
     done: taken.length, mistakes, correctKeys, measured, peakKpm, speedKpm,
     liveSeconds, left, elapsed, score,
     // 操作
-    resetRound, prepareRound, begin, finishAt, chooseCard,
+    resetRound, prepareRound, begin, finishAt,
   };
 }

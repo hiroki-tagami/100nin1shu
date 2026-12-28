@@ -2,11 +2,38 @@
  * style.css は全体の配色やレイアウト、こちらは操作画面の細かい見た目を担当します。
  * 画面から切り離しておくことで、見た目の調整とロジックの変更を分けて行えます。 */
 
-  .menu-key-hint { margin:0 0 10px; color:#e4dbbf; font-size:12px; line-height:1.6; }
+  /* キーボード操作の案内。設定の四角のいちばん下、中央に置きます */
+  .menu-key-hint { margin:14px 0 0; padding-top:12px; border-top:1px solid #3b4c42;
+    color:#a9b8a6; font-size:12px; line-height:1.6; text-align:center; }
+  .menu-key-hint kbd { padding:1px 5px; border:1px solid #5d7167; border-radius:3px;
+    background:#1c2a25; color:#e6dcc2; font:600 10px/1.6 'DM Mono',monospace; }
   .karuta-menu fieldset:focus-within legend { color:#ffe19c; }
   .karuta-menu .competition-picker { margin-bottom:15px; }
   /* 競技のすぐ下に置く条件（持ち時間・枚数） */
-  .karuta-menu .competition-detail { margin-bottom:16px; }
+  .karuta-menu .competition-detail { margin:0; }
+  /*
+   * 設定項目の並び。
+   * 縦一列に積むと間延びするので、左右2列に分けて配置します。
+   * 行の高さをそろえたいので、子要素は stretch のまま（align-items を指定しません）。
+   * 画面が狭いときは1列に戻します（下のメディアクエリ）。
+   */
+  .menu-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:16px clamp(18px,3vw,34px); margin-bottom:20px; }
+  .menu-grid > fieldset { min-width:0; }
+  /*
+   * 100首モードなどは、1行目に条件（持ち時間・枚数）と出題の札を左右に置きます。
+   * 条件はいちばん先に選ぶものなので、競技のタイルのすぐ下に来るようにしています。
+   *
+   * 競技かるたモードは「枚数・持ち時間」「読唱の速さ・札の見た目」を2列×2行にそろえ、
+   * 音の設定だけを最後に横幅いっぱいで置きます。
+   * どの項目も高さが同じになるので、左右のバランスが崩れません。
+   */
+  .menu-grid.is-karuta { align-items:start; }
+  .menu-grid.is-karuta > .sound-options { grid-column:1 / -1; padding-top:14px; border-top:1px solid #3b4c42; }
+  .menu-grid > .competition-detail { margin:0; }
+
+  @media (max-width:760px) { .menu-grid { grid-template-columns:minmax(0,1fr); } }
+
   .ranking-card .rank-row { height:auto; min-height:48px; row-gap:2px; padding-block:6px; }
   .result-ranking { min-width:0; border:1px solid #827653; border-radius:4px; padding:12px 16px; background:#20302a; }
   .result-ranking h3 { margin:0; font:650 clamp(19px,2.2vw,27px)/1.3 serif; color:#f3e6c7; }
@@ -63,7 +90,20 @@
   .chip-body.art-target i { background:repeating-conic-gradient(from -50deg at 50% 100%,#f7d999 0 14deg,#a26838 15deg 17deg); clip-path:polygon(0 30%,12% 10%,33% 1%,67% 1%,88% 10%,100% 30%,50% 100%); border-radius:50% 50% 0 0; }
   .chip-body.art-fixed { background:linear-gradient(140deg,#576a77,#273747); color:#f0f4f8; }
   .chip-body.art-fixed i { position:relative; border-block:2px solid #ddbd83; }
-  .chip-body.art-fixed i::before { content:''; position:absolute; inset:0 1px; clip-path:polygon(0 0,100% 0,58% 50%,100% 100%,0 100%,42% 50%); background:linear-gradient(#e7edd9 20%,#d4ae67 21% 43%,#efe1bd 44% 77%,#d4ae67 78%); }
+  /* 競技かるたの小さな絵（ランキングの絞り込み用）。タイルと同じ形を縮めて描きます */
+  .chip-body.art-karuta { background:linear-gradient(140deg,#8a5341,#4a2b24); color:#f7ecd4; }
+  .chip-body.art-karuta i { display:block; width:16px; height:12px;
+    background:
+      linear-gradient(#f4e8c9,#e6d6b0) 0% 0% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 37% 0% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 74% 0% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 0% 37% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 37% 37% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 74% 37% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 18.5% 74% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 55.5% 74% / 26% 26%;
+    background-repeat:no-repeat; }
+
   .setting-chip .chip-body { min-width:64px; justify-content:center; padding:6px 8px; }
   .setting-chip .chip-icon { display:grid; place-items:center; width:16px; height:16px; }
   .setting-chip .chip-icon i { display:block; width:12px; height:9px; }
@@ -123,11 +163,16 @@
   .shell .lower-grid { width:100%; max-width:850px; grid-template-columns:minmax(0,1fr); margin:auto; padding:24px 0; }
   .shell .game-wrap { width:100%; margin:auto; padding:18px 0; }
   .shell .hero { flex:1; min-height:0; }
-  .setup-start { display:flex; gap:1rem; align-items:center; justify-content:space-between; }
+  /*
+   * 設定画面の四角の下に置く説明文。
+   * 開始ボタンは四角の中へ移したので、ここは文字だけを並べます。
+   */
+  .setup-start { display:flex; flex-direction:row; flex-wrap:wrap;
+    gap:1.5rem; align-items:center; justify-content:space-between; }
+  .setup-lead { display:grid; gap:2px; min-width:0; }
   .setup-start p { margin:0; color:#c2c9be; font-size:13px; line-height:1.7; }
-  .setup-start button { flex:none; margin:0; }
   @media (max-width:650px) {
-    .setup-start { display:grid; }
+    .setup-start { display:grid; flex-direction:column; justify-items:center; text-align:center; }
     .shell .hero { justify-content:center; padding:16px 0; }
     .shell .hero-art { flex:none; height:clamp(175px,32svh,280px); }
     .shell .topbar nav { gap:6px; }
@@ -164,7 +209,9 @@
   .karuta-menu fieldset { border:0; margin:0; padding:0; min-width:0; }
   .karuta-menu legend,.sound-options h3 { margin:0 0 10px; padding:0; color:#eadab8;
     font:600 15px/1.5 'Shippori Mincho',serif; letter-spacing:.1em; }
-  .course-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(6px,1.4vw,15px); }
+  /* 出題の札。列の幅に合わせて自動で折り返し、札が細くなりすぎないようにします */
+  .course-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(62px,1fr));
+    gap:clamp(6px,1.4vw,15px); }
   .paper-choice { position:relative; cursor:pointer; min-width:0; }
   .paper-choice input { position:absolute; inline-size:1px; block-size:1px; opacity:0; }
   .course-card { display:grid; grid-template-rows:52px auto auto; justify-items:center;
@@ -190,6 +237,22 @@
   .paper-choice input:checked + .course-card { border-color:#a94732; box-shadow:0 0 0 2px #ead29a,0 5px 10px #1116; }
   .paper-choice input:checked + .course-card::after { content:'✓'; position:absolute; right:5px; top:5px;
     border:1px solid #f5dfbc; background:#923a29; color:white; font:bold 13px/20px sans-serif; width:20px; }
+  /*
+   * 設定の四角の中に置く「挑戦をはじめる」。
+   * 四角の最下部で横幅いっぱいに広げ、見出しの金の帯に合わせた見た目にします。
+   */
+  .menu-start { display:flex; align-items:center; justify-content:center; gap:18px;
+    width:100%; margin:24px 0 0; padding:16px 20px; border:1px solid #b9975a;
+    background:linear-gradient(180deg,#d9bb7d,#c8a86b 55%,#b6934f);
+    color:#1b241f; font:600 clamp(14px,1.6vw,17px)/1.3 'Shippori Mincho',serif;
+    letter-spacing:.18em; box-shadow:inset 0 1px 0 #ffe9bd,0 4px 0 #0d211c,0 8px 18px #10191688;
+    cursor:pointer; transition:transform .14s ease, box-shadow .14s ease, filter .14s ease; }
+  .menu-start span { font-size:19px; line-height:1; }
+  .menu-start:hover { filter:brightness(1.06); transform:translateY(-2px);
+    box-shadow:inset 0 1px 0 #ffe9bd,0 6px 0 #0d211c,0 10px 22px #10191699; }
+  .menu-start:active { transform:translateY(2px);
+    box-shadow:inset 0 1px 0 #ffe9bd,0 2px 0 #0d211c,0 4px 12px #10191688; }
+  .menu-start:focus-visible { outline:3px solid #ffdc88; outline-offset:3px; }
   .menu-controls { display:flex; justify-content:space-between; flex-wrap:wrap; gap:18px; margin-top:22px; }
   .time-options,.sound-buttons { display:flex; gap:7px; flex-wrap:wrap; }
   .time-token,.sound-buttons button { display:inline-flex; align-items:center; justify-content:center;
@@ -206,7 +269,7 @@
   .compact .sound-options { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
   .compact .sound-options h3 { margin:0; }
   @media (hover:hover) and (prefers-reduced-motion:no-preference) { .paper-choice:hover .course-card { transform:translateY(-3px); } }
-  @media (max-width:710px) { .course-row { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  @media (max-width:710px) {
     .course-card { grid-template-rows:38px auto auto; } }
   @media (max-width:420px) { .course-row { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   .half-label { color:#555b49; font-size:12px; letter-spacing:.12em; }
@@ -284,9 +347,17 @@
     .screen-play .poem-card .active-verse { margin:3px 0; }
     .screen-play footer { padding:4px 0; }
   }
-  .competition-tiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-  .competition-tiles .competition-tile { grid-template-rows:auto; grid-template-columns:auto minmax(0,1fr);
-    align-items:center; padding:5px 8px; gap:8px; min-height:55px; }
+  /*
+   * 競技のタイル。
+   * 3列に4枚並べると最後の1枚だけが次の段に残り、位置が偏って見えていました。
+   * 2列×2枚にそろえています。
+   *
+   * 絵と文字は中央ではなく左から並べます。中央揃えにすると、
+   * 競技名の文字数の違いで絵の位置がタイルごとにずれて不揃いに見えるためです。
+   */
+  .competition-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .competition-tiles .competition-tile { display:flex;
+    align-items:center; justify-content:flex-start; padding:6px 12px; gap:10px; min-height:58px; }
   .competition-tile strong { font-size:clamp(12px,1.5vw,17px); text-wrap:balance; }
   .contest-art { position:relative; display:grid; place-items:center; width:52px; height:38px; overflow:hidden;
     border-radius:2px; background:#37564b; }
@@ -302,6 +373,41 @@
   .art-fixed i::before { content:''; position:absolute; inset:0 2px;
     clip-path:polygon(0 0,100% 0,58% 50%,100% 100%,0 100%,42% 50%);
     background:linear-gradient(#e7edd9 20%,#d4ae67 21% 43%,#efe1bd 44% 77%,#d4ae67 78%); }
+  /*
+   * 競技かるたの絵。
+   * 札を3段（3・3・2枚）に並べた盤面を、見下ろした形で描いています。
+   * 1枚ずつは「下の句だけを書いた取り札」なので、細い線で文字を示します。
+   *
+   * 位置と大きさはすべて % で指定しています。
+   * 競技のタイルでは大きく、ランキングの絞り込みでは小さく表示するためです。
+   * （%指定なら、どちらの大きさでも同じ形になります）
+   */
+  .art-karuta { background:linear-gradient(140deg,#7c4a3b,#3d231e); }
+  .art-karuta i { position:relative; display:block; width:38px; height:26px;
+    background:
+      linear-gradient(#f4e8c9,#e6d6b0) 0% 0% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 37% 0% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 74% 0% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 0% 37% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 37% 37% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 74% 37% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 18.5% 74% / 26% 26%,
+      linear-gradient(#f4e8c9,#e6d6b0) 55.5% 74% / 26% 26%;
+    background-repeat:no-repeat;
+    filter:drop-shadow(0 1px 0 #2d1a15); }
+  /* 取り札に書かれた下の句。細い縦線で「文字がある」ことだけを示します */
+  .art-karuta i::before { content:''; position:absolute; inset:0;
+    background:
+      linear-gradient(#b3382c,#b3382c) 10.5% 9% / 5% 26%,
+      linear-gradient(#b3382c,#b3382c) 47.5% 9% / 5% 26%,
+      linear-gradient(#b3382c,#b3382c) 84.5% 9% / 5% 26%,
+      linear-gradient(#b3382c,#b3382c) 10.5% 46% / 5% 26%,
+      linear-gradient(#b3382c,#b3382c) 47.5% 46% / 5% 26%,
+      linear-gradient(#b3382c,#b3382c) 84.5% 46% / 5% 26%,
+      linear-gradient(#b3382c,#b3382c) 29.0% 83% / 5% 26%,
+      linear-gradient(#b3382c,#b3382c) 66.0% 83% / 5% 26%;
+    background-repeat:no-repeat; }
+
   .screen-play .karuta-menu.compact { position:relative; justify-self:end; border:0; padding:0; background:none; z-index:3; }
   .gear-toggle { display:grid; place-items:center; width:38px; height:36px; border:1px solid #9b8860; border-radius:6px;
     background:#294336; color:#f1e1bc; font:23px/1 sans-serif; cursor:pointer; }
@@ -310,8 +416,9 @@
   .compact #round-audio { position:absolute; top:calc(100% + 4px); right:0; width:max-content; max-width:80vw;
     padding:10px; border:1px solid #a58b60; background:#20352b; box-shadow:0 5px 16px #0007; }
   @media (max-width:700px) { .screen-play .game-wrap { grid-template-columns:minmax(0,1fr) auto; } }
-  @media (max-width:620px) { .competition-tiles .competition-tile { grid-template-columns:1fr; align-content:start; }
-    .contest-art { width:100%; height:32px; } }
+  @media (max-width:620px) { .competition-tiles { grid-template-columns:minmax(0,1fr); }
+    .competition-tiles .competition-tile { justify-content:flex-start; }
+    .contest-art { width:46px; height:34px; } }
 
 
   /* ===================================================================
@@ -342,14 +449,24 @@
     justify-content:center; max-width:100%; }
 
   /* 1枚ぶんの枠。取られた札は空席として残します */
-  .karuta-slot { position:relative; display:grid; place-items:center; }
+  .karuta-slot { position:relative; display:grid; place-items:center;
+    transition:opacity .16s ease; }
+
+  /*
+   * 打っている札以外は薄くします。
+   * 「いまどの札が反応しているか」を一目で分かるようにするためです。
+   * 取った札は表示自体を消すので、ここでは扱いません（.is-taken）。
+   */
+  .karuta-slot.is-idle { opacity:.38; }
 
   /* --- 取り札（共通） ------------------------------------------------ */
   .karuta-fuda { position:relative; overflow:hidden;
     /* 実物の取り札と同じ縦横比（53mm × 74mm の縦長） */
     aspect-ratio:53 / 74; width:100%; border-radius:2px;
     transition:transform .16s ease, box-shadow .16s ease; }
-  .karuta-fuda.is-selected { transform:translateY(-3px); }
+  /* 入力に合っている札だけ少し浮かせて、反応していることを示します */
+  .karuta-slot.is-matched .karuta-fuda { transform:translateY(-3px);
+    box-shadow:0 0 0 2px #e3c179,0 6px 14px #0b1412cc; }
 
   /* --- 縦書きテキストの札 -------------------------------------------- */
   .karuta-fuda-text { display:flex; flex-direction:row-reverse; justify-content:center; align-items:flex-start;
@@ -361,7 +478,7 @@
       #f7f2e6;
     border:1px solid #ddd2b6;
     box-shadow:0 2px 5px #0b1412aa, inset 0 0 12px #e3d9c2; }
-  .karuta-fuda-text.is-selected { border-color:#b8933f; box-shadow:0 0 0 2px #e3c179,0 6px 14px #0b1412cc; }
+  .karuta-slot.is-matched .karuta-fuda-text { border-color:#b8933f; }
   /*
    * 縦書きの1列。右から左へ読むので flex-direction は row-reverse です。
    *
@@ -374,50 +491,68 @@
     font-size:clamp(7px,0.86vw,11px); line-height:1.5; letter-spacing:.08em;
     /* 文字の色を少しだけ濃淡させ、活字ではなく刷った感じに寄せます */
     text-shadow:0 0 0.4px #221d1966; }
+  /*
+   * 打った文字。読みの進み具合が札の上で分かるよう、色を変えます。
+   * font-weight は変えません。縦書きの札では太さが変わると文字の位置がずれ、
+   * 打つたびに札がちらついて見えるためです。
+   */
+  .karuta-char { transition:color .08s linear; }
+  .karuta-char.is-done { color:#a07a33; }
+  .karuta-char.is-current { color:#b03a33; text-shadow:0 0 3px #f3d9a4; }
 
   /* --- 画像を使った札 ------------------------------------------------ */
   .karuta-fuda-image { background:#d9d0bb; border:1px solid #c9bda2; box-shadow:0 2px 5px #0b1412aa; }
-  .karuta-fuda-image.is-selected { border-color:#b8933f; box-shadow:0 0 0 2px #e3c179,0 6px 14px #0b1412cc; }
+  .karuta-slot.is-matched .karuta-fuda-image { border-color:#b8933f; }
   /*
-   * 読み札の画像。上の句と歌人名が書かれているため、
-   * 文字が読めないよう強くぼかして「和紙の地紋」として使います。
-   * 下の句はこの上に自前の文字で重ねます。
+   * 読み札の画像。絵札は「上に歌、下に歌人」が描かれています。
+   * 取り札として使うとき、上の歌は自前の下の句で置き換えるので消す必要があります。
+   * そこで、歌が書かれた上側を透明にし、歌人の絵がある下側を残します。
+   *
+   * mask-image は「この部分だけ見せる」指定です。
+   * 歌人のいる下側は濃く、歌が書かれた上側へ向かって透明にしています。
    */
   .karuta-card-art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
-    object-position:50% 30%; opacity:.5; filter:blur(2.4px) saturate(.55) brightness(1.12); }
-  /* 下の句を書く紙。画像の文字を完全に隠すため、札全体を覆います */
+    object-position:50% 50%; opacity:.92;
+    filter:saturate(.82) brightness(1.04) contrast(.96);
+    mask-image:linear-gradient(to top,#000 0 50%,#000000e0 62%,#0000008c 72%,transparent 82%);
+    -webkit-mask-image:linear-gradient(to top,#000 0 50%,#000000e0 62%,#0000008c 72%,transparent 82%); }
+  /*
+   * 下の句を書く紙。
+   * 元画像の歌が残る上側は紙色で塗りつぶし、歌人の絵がある下側へ向かって
+   * 透明にします（境目が線で出ないよう、なじませながら消します）。
+   */
   .karuta-card-paper { position:absolute; inset:0;
-    display:grid; place-items:center; padding:4px 5px;
-    background:linear-gradient(150deg,#fbf7ecf2,#f4ecda 45%,#efe5cf); }
+    display:grid; place-items:start center; padding:4px 5px 0;
+    background:linear-gradient(to bottom,#faf5e9 0 38%,#f7f2e6f7 54%,#f7f2e6b3 68%,#f7f2e600 82%);
+    /* 文字が絵の上に来ても読めるよう、うっすら影を落とします */
+    text-shadow:0 0 3px #fbf7ec,0 0 6px #fbf7ec; }
   .karuta-card-paper .karuta-fuda-text { aspect-ratio:auto; width:100%; height:100%;
     border:0; box-shadow:none; background:none; padding:0; }
   .karuta-card-paper .karuta-column { font-size:clamp(6px,0.78vw,10px); line-height:1.45; }
-  /* 横書きの札 */
-  .karuta-yoko { color:#221d19; font-family:'Shippori Mincho',serif; font-weight:600;
-    font-size:clamp(6px,0.72vw,10px); line-height:1.45; letter-spacing:0; text-align:center;
-    writing-mode:horizontal-tb; }
-
-  /* 25枚を3段（9/8/8）に並べたとき、1枚が画面に収まる幅を計算します。
-     --karuta-cols に「一段あたりの最大枚数」を入れて、CSS 側で割り算します。 */
-  .karuta-field { --karuta-cols:9; }
   /*
-   * 1枚の幅は「画面幅から余白を引いて段の枚数で割る」で求めます。
-   * 縦長の札なので、幅を決めると高さも自動で決まります（高さ = 幅 × 74/53）。
-   * 下の句の7文字が縦に収まる高さになるよう、幅の上限を抑えています。
+   * 札の画像モード。
+   * 文字を重ねないので、画像を隠すための紙もグラデーションも要りません。
+   * 絵をそのまま見せます（上の句が読めてしまうと答えが分かるため、
+   * 歌が書かれた上半分だけは薄い紙で覆います）。
    */
-  .karuta-row .karuta-slot {
-    width:clamp(40px, calc((min(100vw,1120px) - 220px) / var(--karuta-cols) - 10px), 92px);
-    min-width:0;
-  }
+  .karuta-fuda-image.is-art-only .karuta-card-art {
+    opacity:1; filter:none;
+    mask-image:linear-gradient(to bottom,transparent 0 34%,#000 46%);
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0 34%,#000 46%); }
+  .karuta-fuda-image.is-art-only {
+    background:linear-gradient(to bottom,#e8dfc8 0 34%,transparent 46%),#f7f2e6; }
+  /*
+   * 1枚の幅は、段数とともに KarutaBoard が決めています（--karuta-card-width）。
+   * 画面の高さに合わせて段数を変えるため、CSS 側だけで計算すると
+   * 「どの段数でも同じ大きさ」になってしまうからです。
+   * ここでは、その幅が狭い画面でも収まるように上限だけを掛けます。
+   */
+  .karuta-field { --karuta-card-width:96px; }
+  .karuta-row .karuta-slot { width:min(var(--karuta-card-width), calc((100vw - 96px) / var(--karuta-cols) - 10px));
+    min-width:0; }
 
-  /* 枚数が少ないときは1枚を大きくします（5枚なら余裕を持って読めます） */
-  .karuta-field[data-count="5"] .karuta-slot { width:clamp(72px, 11vw, 116px); }
-  .karuta-field[data-count="10"] .karuta-slot { width:clamp(62px, 8.5vw, 104px); }
-  .karuta-field[data-count="15"] .karuta-slot { width:clamp(50px, 7vw, 96px); }
-
-  /* 狭い画面では文字をさらに小さくし、3段を保ったまま縮めます */
+  /* 狭い画面では文字をさらに小さくし、段を保ったまま縮めます */
   @media (max-width:760px) {
-    .karuta-row .karuta-slot { width:clamp(26px, calc((100vw - 76px) / 9 - 5px), 60px); }
     .karuta-column { font-size:clamp(5px,1.25vw,9px); line-height:1.4; letter-spacing:0; }
     .karuta-card-paper .karuta-column { font-size:clamp(5px,1.2vw,8px); }
     .karuta-reader-text { font-size:15px; }
@@ -444,6 +579,17 @@
     overflow-wrap:anywhere; }
   .karuta-typed.is-miss { border-color:#b6554a; box-shadow:inset 0 0 0 1px #b6554a55; }
   .karuta-answer-hint { margin:8px 0 0; color:#8b9c92; font-size:10px; }
+  /*
+   * ヒントの案内。
+   * 競技かるたでは下の句のお手本を出さないので、Enter で次の1音だけを出します。
+   * 出している間は地の色を変え、いま表示中であることを分かるようにします。
+   */
+  .karuta-hint { margin:8px 0 0; color:#93a49a; font-size:11px; line-height:1.6; }
+  .karuta-hint kbd { margin-right:3px; padding:1px 5px; border:1px solid #5d7167; border-radius:3px;
+    background:#16211d; color:#dfd5b9; font:600 10px/1.6 'DM Mono',monospace; }
+  .karuta-hint.is-on { color:#f0dcae; }
+  .karuta-hint.is-on b { margin-left:2px; padding:1px 8px; border-radius:3px;
+    background:#f0dcae; color:#24332c; font:700 13px/1.6 'DM Mono',monospace; letter-spacing:.12em; }
 
   /* 判定の表示 */
   .karuta-judge { margin-top:8px; font-family:'Shippori Mincho',serif; font-weight:600; letter-spacing:.1em; }

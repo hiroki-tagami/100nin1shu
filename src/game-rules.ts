@@ -108,8 +108,11 @@ export type KarutaReadSpeed = (typeof karutaReadSpeeds)[number]['key'];
 /** 読唱の速さの初期値。 */
 export const karutaDefaultReadSpeed: KarutaReadSpeed = 'normal';
 
-/** 読唱が終わってから、次の札へ進むまでの余韻（ミリ秒）。 */
-export const karutaAfterglowMs = 900;
+/** 正解してから、次の札へ進むまでの余韻（ミリ秒）。 */
+export const karutaJudgeHoldMs = 420;
+
+/** ミス・お手つきを見せてから、次の札へ進むまでの余韻（ミリ秒）。 */
+export const karutaMistakeHoldMs = 620;
 
 /** 競技かるたの序歌（正式なもの）。開始前に読まれます。 */
 export const karutaOpeningPoem =
@@ -124,11 +127,15 @@ export const karutaPointsPerCard = 100;
  */
 export const karutaPointsPerSecond = 10;
 
-/** 盤面の札を描く方式。 */
+/**
+ * 盤面の札を描く方式。
+ *
+ *   1. 縦書き … 取り札に下の句を縦書きで組む（実際の札に一番近い）
+ *   2. 札     … 読み札の画像だけを敷き、文字は重ねない
+ */
 export const karutaDisplayModes = [
   { key: 'tategaki', label: '縦書きテキスト' },
-  { key: 'fuda', label: '札（絵札）' },
-  { key: 'yokogaki', label: '札＋横書き' },
+  { key: 'fuda', label: '札の画像' },
 ] as const;
 
 /** 盤面の描き方のキー。 */
@@ -202,6 +209,8 @@ export const STORAGE_KEYS = {
   settingsPrefix: 'uta-typing-settings-v1-',
   /** トップ画面で前回表示した札の番号。 */
   featuredPoem: 'uta-featured-poem',
+  /** 参加人数を数えるための、このブラウザーのID。 */
+  clientId: 'uta-typing-client-id',
 } as const;
 
 /** ランキング一覧に出す最大件数。 */

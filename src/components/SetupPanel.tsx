@@ -200,6 +200,8 @@ type Props = {
   onToggleSound: () => void;
   onToggleMusic: () => void;
   onToggleVoice: () => void;
+  /** 設定画面の「挑戦をはじめる」が押されたとき（開始待ちへ進みます）。 */
+  onStart: () => void;
 };
 
 /**
@@ -219,26 +221,22 @@ export function SetupPanel(props: Props) {
     // form は入力欄をまとめる部品です。ここでは画面遷移を防ぐため送信は無効化します。
     <form id="settings" onSubmit={event => event.preventDefault()}
           className={'karuta-menu' + (playing ? ' compact' : '')} aria-label="設定">
-      {/* キーボードで操作するときの案内。設定画面でのみ表示します */}
-      {!playing && (
-        <p className="menu-key-hint">
-          <kbd>↑ ↓</kbd> 項目を移動　<kbd>← →</kbd> 選択　
-          <kbd>Enter / Space</kbd> 開始待ちへ　<kbd>Esc</kbd> トップへ
-        </p>
-      )}
-
       {/* 競技を選んだら、すぐ下でその競技の条件（持ち時間・枚数）を決められるようにしています */}
       {!playing && <CompetitionPicker value={competition} onChange={props.onChangeCompetition} />}
 
-      {/* 選んだ競技によって、聞くことが変わります */}
-      {!playing && (
-        // key に競技名を入れると、競技を変えたときに選択肢が作り直されます
-        <fieldset key={competition} className="competition-detail">
-          <legend>{isKaruta ? '枚数' : isClassic ? '持ち時間' : isTarget ? '目標枚数' : '制限時間'}</legend>
-          {isKaruta
-            ? <TokenPicker name="karutaCards" unit="枚" value={props.karutaCards}
-                           options={karutaCardChoices} onChange={props.onChangeKarutaCards} />
-            : isClassic
+      {/* 設定項目は縦一列に並べず、左右2列に分けて配置します。
+          画面が狭いときは CSS 側で1列に戻します。
+
+          どちらも、競技を選ぶタイルのすぐ下に条件（持ち時間・枚数）を置きます。
+          ・100首モードなど  : 条件と出題の札を左右に、音はその下に横幅いっぱい
+          ・競技かるたモード: 枚数と持ち時間 → 読唱の速さと札の見た目 → 音（横幅いっぱい） */}
+      {!playing && !isKaruta && (
+        <div className="menu-grid">
+          {/* 選んだ競技によって、聞くことが変わります。
+              競技を選んだすぐ下に置き、右側には出題の札を並べます。 */}
+          <fieldset className="competition-detail">
+            <legend>{isClassic ? '持ち時間' : isTarget ? '目標枚数' : '制限時間'}</legend>
+            {isClassic
               ? <TokenPicker name="duration" unit="秒" value={props.seconds}
                              options={[...classicDurations, 0]}
                              onChange={props.onChangeSeconds} />
@@ -246,50 +244,78 @@ export function SetupPanel(props: Props) {
                              options={isTarget ? cardChoices : timeChoices}
                              unit={isTarget ? '枚' : '秒'}
                              onChange={isTarget ? props.onChangeCardTarget : props.onChangeFixedSeconds} />}
-        </fieldset>
+          </fieldset>
+
+          {/* 難易度（出題する句の範囲） */}
+          <CoursePicker value={mode} onChange={props.onChangeMode} />
+
+          <SoundSettings {...props} />
+        </div>
       )}
 
-      {/* 競技かるたモードの設定：持ち時間・読唱の速さ・盤面の見た目 */}
+      {/* 競技かるたモードの設定：枚数・持ち時間・読唱の速さ・盤面の見た目 */}
       {!playing && isKaruta && (
-        <div className="karuta-settings">
+        <div className="menu-grid is-karuta">
+          <fieldset className="competition-detail">
+            <legend>枚数</legend>
+            <TokenPicker name="karutaCards" unit="枚" value={props.karutaCards}
+                         options={karutaCardChoices} onChange={props.onChangeKarutaCards} />
+          </fieldset>
+
           <fieldset>
             <legend>持ち時間</legend>
             <TokenPicker name="karutaSeconds" unit="秒" value={props.karutaSeconds}
                          options={karutaTimeChoices} onChange={props.onChangeKarutaSeconds} />
           </fieldset>
+
           <fieldset>
             <legend>読唱の速さ</legend>
             <ChoicePicker name="karutaSpeed" options={karutaReadSpeeds.map(item => ({ value: item.key, label: item.label }))}
                           value={props.karutaSpeed} onChange={props.onChangeKarutaSpeed} />
           </fieldset>
+
           <fieldset>
             <legend>札の見た目</legend>
             <ChoicePicker name="karutaDisplay" options={karutaDisplayModes.map(item => ({ value: item.key, label: item.label }))}
                           value={props.karutaDisplay} onChange={props.onChangeKarutaDisplay} />
           </fieldset>
+
+          {/* 音の設定。かるた以外は条件の隣、かるたは最後に横幅いっぱいで置きます */}
+          <SoundSettings {...props} />
         </div>
       )}
 
-      {/* 難易度（出題する句の範囲）は、競技の条件のあとに選びます。
-          競技かるたモードは「下の句を打つ」ことが決まっているので出しません。 */}
-      {!playing && !isKaruta && <CoursePicker value={mode} onChange={props.onChangeMode} />}
+      {/* 開始ボタン。四角の最下部で横幅いっぱいに広げます */}
+      {!playing && (
+        <button type="button" className="start-inline menu-start" onClick={props.onStart}
+                aria-keyshortcuts="Enter Space">
+          挑戦をはじめる <span>→</span>
+        </button>
+      )}
 
-      {/* 音の設定をまとめた行 */}
-      <div className={playing ? undefined : 'menu-controls'}>
-        {/* プレイ中は歯車ボタンで音の設定を開閉します */}
-        {playing && (
+      {/* キーボードで操作するときの案内。四角のいちばん下、中央に置きます */}
+      {!playing && (
+        <p className="menu-key-hint">
+          <kbd>↑ ↓</kbd> 項目を移動　<kbd>← →</kbd> 選択　
+          <kbd>Enter / Space</kbd> 開始待ちへ　<kbd>Esc</kbd> トップへ
+        </p>
+      )}
+
+      {/* プレイ中は歯車ボタンで音の設定を開閉します */}
+      {playing && (
+        <div className="menu-controls">
           <button type="button" className="gear-toggle" aria-label="音の設定" title="音の設定"
                   aria-expanded={props.soundOpen} aria-controls="round-audio"
                   onClick={props.onToggleSoundOpen}>
             <span aria-hidden="true">⚙</span>
           </button>
-        )}
 
-        {/* 音の設定。プレイ中は歯車を押したときだけ開きます */}
-        <div id="round-audio" hidden={playing && !props.soundOpen}>
-          <SoundSettings {...props} />
+          {/* 音の設定。歯車を押したときだけ開きます */}
+          <div id="round-audio" hidden={!props.soundOpen}>
+            <SoundSettings {...props} />
+          </div>
         </div>
-      </div>
+      )}
     </form>
   );
 }

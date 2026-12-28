@@ -53,6 +53,8 @@ export function useRankingSubmission(options: Options) {
   const [attempt, setAttempt] = useState(0);
   /** このプレイの記録。同じプレイには同じIDを使い回すために保持します。 */
   const record = useRef<Submission | null>(null);
+  /** いまサーバーに登録されている名前。送信が成功するたびに更新します。 */
+  const [savedName, setSavedName] = useState('');
 
   // 結果画面になったら送信します。名前を変えたときは revision が増えて再送されます。
   useEffect(() => {
@@ -66,6 +68,8 @@ export function useRankingSubmission(options: Options) {
     sendResult(payload)
       .then(next => {
         if (!active) return;
+        // 送った名前を控えておきます。画面の「ランキングの表示」に使います。
+        setSavedName(payload.name);
         setRows(next);
         // 100件の中に入っていれば「記録しました」、入っていなければ「圏外」です。
         setStatus(isRanked(next, payload.id ?? '')
@@ -97,12 +101,21 @@ export function useRankingSubmission(options: Options) {
       return withLatestName(record.current);
     }
 
-    /** いまの名前と revision を記録に反映します。 */
+    /**
+     * いまの名前と revision を記録に反映します。
+     *
+     * サーバーは「送られてきた revision が保存済みより大きいとき」だけ名前を書き換えます。
+     * そのため、名前を反映するときは revision を必ず1つ進めます（App.tsx 側で行います）。
+     * 初回の登録は revision 0 で作成し、そのあと 1 で名前を更新します。
+     */
     function withLatestName(base: Submission): Submission {
       return { ...base, name: options.name, revision: options.revision, date: Date.now() };
     }
   }, [
-    options.finished, options.endless, options.name, options.revision, attempt,
+    // name は依存に入れません。入力のたびに送ると通信が増えるうえ、
+    // サーバーは revision が増えたときしか名前を更新しないためです。
+    // 「名前を反映」で revision を増やしたときにだけ送ります。
+    options.finished, options.endless, options.revision, attempt,
     options.limit, options.mode, options.competition,
     options.done, options.score, options.averageKpm,
     options.correct, options.mistakes,
@@ -116,6 +129,7 @@ export function useRankingSubmission(options: Options) {
   /** 次のプレイに備えて、前回の記録と表示を消します。 */
   function reset() {
     record.current = null;
+    setSavedName('');
     setRows(null);
     setStatus('');
     setFailed(false);
@@ -125,11 +139,12 @@ export function useRankingSubmission(options: Options) {
   const id = record.current?.id;
 
   return {
-    rows,    // 送信後の上位一覧
-    status,  // 画面に出すメッセージ
-    failed,  // 失敗したか
-    resend,  // 再送信
-    reset,   // 記録を消す
-    id,      // 今回の記録のID
+    rows,      // 送信後の上位一覧
+    status,    // 画面に出すメッセージ
+    failed,    // 失敗したか
+    resend,    // 再送信
+    reset,     // 記録を消す
+    id,        // 今回の記録のID
+    savedName, // サーバーに登録されている名前
   };
 }

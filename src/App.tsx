@@ -179,6 +179,8 @@ export function App() {
   /** 競技かるたモードの進行（読唱・札の選択・下の句の判定）。 */
   const karutaRound = useKaruta({
     screen, setScreen,
+    // 競技かるたモード以外では止めます（use-round とは表裏の関係です）。
+    enabled: competition === 'karuta',
     cardCount: karutaCards,
     roundSeconds: karutaSeconds,
     readSpeed: karutaSpeed,
@@ -416,6 +418,7 @@ export function App() {
                 onToggleSound={audio.toggleSound}
                 onToggleMusic={audio.toggleMusic}
                 onToggleVoice={audio.toggleVoice}
+                onStart={startRound}
               />
             </div>
           )}
@@ -466,34 +469,26 @@ export function App() {
                   <KarutaBoard
                     cards={karutaRound.cards}
                     display={karutaDisplay}
-                    selectedIndex={karutaRound.selected}
                     takenNos={karutaRound.taken}
+                    matchedNos={karutaRound.matches.map(match => match.no)}
+                    doneKanaOf={no => karutaRound.matches.find(match => match.no === no)?.doneKana ?? 0}
+                    idleBoard={karutaRound.typed.length === 0}
                     readText={karutaRound.readText}
                     readFinished={karutaRound.readFinished}
                     readProgress={karutaRound.readProgress}
                     readingNo={karutaRound.readingNo}
                   />
 
-                  {/* 札を決定したら、その下の句を打ちます */}
-                  {karutaRound.chosen ? (
-                    <KarutaAnswer
-                      lowerText={karutaRound.chosen.lower}
-                      typed={karutaRound.typed}
-                      guideParts={karutaRound.guideParts}
-                      guideLength={karutaRound.guideLength}
-                      showMiss={karutaRound.showMiss}
-                      judgement={karutaRound.judgement}
-                    />
-                  ) : (
-                    // まだ決定していないときは、操作の説明を出します
-                    <div className="karuta-answer">
-                      <p className="karuta-answer-hint">
-                        {karutaRound.readFinished
-                          ? <>矢印キーで札を選び、<kbd>Enter</kbd> で決定します。下の句を打ち切ると判定されます。</>
-                          : '読手が上の句を読んでいます。読み終わると札を選べます。'}
-                      </p>
-                    </div>
-                  )}
+                  {/* 読まれた下の句を打つ欄。札を選ぶ操作はなく、最初から打てます */}
+                  <KarutaAnswer
+                    typed={karutaRound.typed}
+                    nextKeys={karutaRound.nextKeys}
+                    hintOn={karutaRound.hintOn}
+                    progress={karutaRound.progress}
+                    showMiss={karutaRound.showMiss}
+                    judgement={karutaRound.judgement}
+                    matchCount={karutaRound.matches.length}
+                  />
                 </>
               ) : playing ? (
                 <>
@@ -548,7 +543,8 @@ export function App() {
                   measured={karuta ? karutaRound.measured : round.measured}
                   peakKpm={karuta ? karutaRound.peakKpm.current : round.peakKpm.current}
                   recordStatus={submission.status} saveFailed={submission.failed}
-                  placement={placement} name={name} submittedName={publicName(name)}
+                  placement={placement} name={name}
+                  submittedName={submission.savedName}
                   onChangeName={changeName}
                   // 名前を反映するたびに revision を増やし、サーバーへ再送します。
                   onSubmitName={() => setRevision(value => value + 1)}
@@ -587,7 +583,7 @@ export function App() {
                 )}
                 <div className="board-tip">
                   {karuta
-                    ? <>読まれた上の句の下の句を探して打ちます。<br />打ち切るまで正誤は分かりません。</>
+                    ? <>読まれた上の句の下の句を探して、そのまま打ちます。<br />打ち切るまで正誤は分かりません。</>
                     : setup.endless
                       ? <>100首で練習終了。<br />ランキング対象外の練習モード。</>
                       : setup.objective}
@@ -596,30 +592,30 @@ export function App() {
             </div>
           )}
 
-          {/* 設定画面の下部：目標・難易度の説明・点数ルール・開始ボタン */}
+          {/* 設定画面の下部：目標・難易度の説明・点数ルール。
+              開始ボタンは設定の四角（SetupPanel）の最下部に置きます */}
           {screen === 'settings' && (
             <div className="setup-start">
-              <p className="setup-objective">
-                {karuta
-                  ? `${karutaCards}枚の札から、読まれた上の句の下の句を探して打ちます。`
-                  : setup.objective}
-              </p>
-              <p className="setup-help">
-                {karuta
-                  ? '読手が上の句を読みます。読み終わったら矢印キーで札を選び、Enter で決定して下の句を打ってください。'
-                  : level.help}
-              </p>
-              <p className="setup-scoring">
-                {karuta
-                  ? `制限時間は${karutaSeconds}秒。打ち切るまで正誤は分かりません。ミスすると時間を失います。`
-                  : setup.endless
-                    ? '採点なしで100首を練習できます。途中でやめるときはEsc。'
-                    : scoringHelpText({ mode, level, extendTime: setup.extendTime, bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower' })}
-              </p>
-              {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」で総合ランキングに自動登録されます。</p>}
-              <button className="start-inline" onClick={startRound} aria-keyshortcuts="Enter Space">
-                挑戦をはじめる <span>→</span>
-              </button>
+              <div className="setup-lead">
+                <p className="setup-objective">
+                  {karuta
+                    ? `${karutaCards}枚の札から、読まれた上の句の下の句を探して打ちます。`
+                    : setup.objective}
+                </p>
+                <p className="setup-help">
+                  {karuta
+                    ? '読手が上の句を読みますが、読み終わりを待たずに札を打てます。下の句が同じ字で始まる札は同時に反応します。'
+                    : level.help}
+                </p>
+                <p className="setup-scoring">
+                  {karuta
+                    ? `制限時間は${karutaSeconds}秒。打ち切るまで正誤は分かりません。ミスしたら Backspace で入力を取り消して打ち直せます。`
+                    : setup.endless
+                      ? '採点なしで100首を練習できます。途中でやめるときはEsc。'
+                      : scoringHelpText({ mode, level, extendTime: setup.extendTime, bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower' })}
+                </p>
+                {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」で総合ランキングに自動登録されます。</p>}
+              </div>
             </div>
           )}
         </section>

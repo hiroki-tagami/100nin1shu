@@ -93,27 +93,31 @@ export function lowerReadingOf(no: number) {
   if (!poem) return '';
   return splitPhraseReadings(poem).lower;
 }
+/** 札の並びを無作為に入れ替えます（Fisher–Yates 法）。 */
+function shuffled<T>(source: readonly T[]) {
+  const list = [...source];
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
 
 /**
  * 盤面に並べる札を選びます。
- * 100首から指定枚数を無作為に選びます（実際の競技かるたと同じ考え方です）。
+ * 100首から指定枚数を無作為に選び、そのうえで並び順もかき混ぜます。
+ * 毎回同じ位置に同じ札が来ると、位置で覚えてしまいかるたにならないためです。
  */
 export function drawCards(count: number) {
-  const shuffled = [...allPoems];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled.slice(0, Math.min(count, shuffled.length));
+  return shuffled(shuffled(allPoems).slice(0, Math.min(count, allPoems.length)));
 }
 
 /**
  * 読み上げる順番を決めます。
  *
- * 実際の競技かるたでは、読まれるのは「場にある札」だけではありません。
- * 100首から読手が無作為に読み、場にない札（空札）が読まれることもあります。
- * ここでは分かりやすさを優先し、場の札を最後まで読み切る順番にしています。
+ * 読む順番と盤面の並び順は別物なので、盤面の並びとは関係なく混ぜ直します。
+ * これで「左の端に来た札が最初に読まれる」といった偏りがなくなります。
  */
-export function readingOrder(cards: typeof allPoems) {
-  return [...cards];
+export function readingOrder<T>(cards: readonly T[]) {
+  return shuffled(cards);
 }
