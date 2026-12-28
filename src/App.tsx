@@ -453,15 +453,21 @@ export function App() {
           {(playing || finished) && (
             <div ref={boardRef} tabIndex={-1}
                  className={'play-board ' + (playing ? 'is-playing' : setup.endless ? '' : 'ranked-result')}>
-              {/* 盤面の上端：状態（プレイ中／結果）と難易度・何枚目か */}
-              <div className="board-top">
-                <span><i className="tiny-dot" /> {playing ? 'NOW PLAYING' : 'RESULT'}</span>
-                <span className="board-progress">
-                  {karuta
-                    ? <>競技かるた{playing && `　残り${karutaRound.remaining.length}枚`}</>
-                    : <>{level.label}{playing && `　${round.done + 1}枚目`}</>}
-                </span>
-              </div>
+              {/*
+                盤面の上端：状態（プレイ中／結果）と難易度・何枚目か。
+                競技かるたは上の HUD に残り枚数が出ているので重複を避け、
+                この行自体を出しません（縦の高さを節約します）。
+              */}
+              {(!karuta || !playing) && (
+                <div className="board-top">
+                  <span><i className="tiny-dot" /> {playing ? 'NOW PLAYING' : 'RESULT'}</span>
+                  <span className="board-progress">
+                    {karuta
+                      ? <>競技かるた</>
+                      : <>{level.label}{playing && `　${round.done + 1}枚目`}</>}
+                  </span>
+                </div>
+              )}
 
               {/* 加点のお知らせ。点数が入ったときだけ一瞬表示されます。 */}
               <div className="milestone-slot" role="status">
@@ -581,11 +587,16 @@ export function App() {
                 </section>
               )}
 
-              {/* 盤面の下端：ミス数・ミス率・連続ノーミス・目標の説明 */}
+              {/*
+                盤面の下端。
+                競技かるたではミス・ミス率を読手の欄にまとめて出しているので、
+                この行は出しません（縦の高さを節約し、その分を札に回します）。
+              */}
+              {!(playing && karuta) && (
               <div className="board-stats">
-                <div><span>ミス</span><b>{round.mistakes}</b></div>
-                {playing && <div><span>ミス率</span><b>{round.measured.missRate}%</b></div>}
-                {playing && round.streak > 0 && (
+                {!karuta && <div><span>ミス</span><b>{round.mistakes}</b></div>}
+                {playing && !karuta && <div><span>ミス率</span><b>{round.measured.missRate}%</b></div>}
+                {playing && !karuta && round.streak > 0 && (
                   <div><span>ノーミス連続</span><b>{round.streak}<small> 枚</small></b></div>
                 )}
                 <div className="board-tip">
@@ -596,6 +607,7 @@ export function App() {
                       : setup.objective}
                 </div>
               </div>
+              )}
             </div>
           )}
 

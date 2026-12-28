@@ -72,7 +72,6 @@ function heightBelowBoard() {
    */
   const parts: [selector: string, fallback: number][] = [
     ['.karuta-answer', 250],
-    ['.play-board > .board-stats', 34],
     ['footer', 40],
   ];
   return parts.reduce((total, [selector, fallback]) => {
