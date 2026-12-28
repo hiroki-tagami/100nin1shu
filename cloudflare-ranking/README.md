@@ -1,6 +1,6 @@
 # ランキング保存用の API（Cloudflare Workers）
 
-歌麿タイピングのランキングを保存するための、小さな API です。
+歌麻呂タイピングのランキングを保存するための、小さな API です。
 Cloudflare Workers の Durable Object（SQLite）に記録を保存します。
 
 ## できること

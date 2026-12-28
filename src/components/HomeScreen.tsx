@@ -88,7 +88,7 @@ export function HomeScreen({ startButton, openSettings, openRanking }: Props) {
       <div className="hero-copy">
         <div className="eyebrow"><span className="eyebrow-line" /> 百人一首 × タイピング</div>
         <h1>歌を詠み、<br /><em>指で競え。</em></h1>
-        <p>流れる札を追いかけて、上の句から下の句まで。<br />一番多く詠めた人が、今日の歌麿。</p>
+        <p>流れる札を追いかけて、上の句から下の句まで。<br />一番多く詠めた人が、今日の歌麻呂。</p>
 
         {/* 2つのボタン。左が主な操作（設定画面へ）、右がランキングへの案内です */}
         <div className="hero-buttons">

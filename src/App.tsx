@@ -76,10 +76,10 @@ function TopBar({ screen, playing, onNavigate, onQuit, online }: {
     // <header> はページの見出し部分。ロゴとメニューを横に並べます。
     <header className="topbar">
       {/* ロゴ部分。押すとトップ画面に戻ります。 */}
-      <button className="brand" onClick={() => onNavigate('home')} aria-label="歌麿タイピング トップへ">
+      <button className="brand" onClick={() => onNavigate('home')} aria-label="歌麻呂タイピング トップへ">
         <span className="brand-mark">歌</span>{/* 「歌」の角印のようなマーク */}
         <span>
-          歌麿タイピング
+          歌麻呂タイピング
           {/* 英語の正式名称。ロゴの下に小さく出します。 */}
           <span className="brand-sub">UTAMARO-BOY TYPING</span>
         </span>
