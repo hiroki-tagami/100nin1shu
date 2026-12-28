@@ -2,7 +2,7 @@ name: Deploy rankings and game
 
 on:
   push:
-    branches: [develop]
+    branches: [main]
 
 permissions:
   contents: read
