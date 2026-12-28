@@ -172,6 +172,7 @@ function PoemLine({ units, position, reading }: { units: PoemUnit[]; position: n
 
 type RecordRow = {
   id?: string; name: string; score: number; completed: number; time: number; date: number;
+  competition?: string; mode?: string; setting?: number; mistakes?: number; correct?: number;
   // 速度を保存する前のランキングには、この2項目がない。
   peakKpm?: number; averageKpm?: number;
 };
@@ -313,11 +314,52 @@ const laneStyle = `
   .rank-speeds div { display:flex; align-items:baseline; gap:5px; }
   .rank-speeds dt { color:#a8b8ae; }
   .rank-speeds dd { margin:0; color:#e2dfcf; font-variant-numeric:tabular-nums; }
-  .rank-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:12px; margin:16px 0; }
+  .rank-table .rank-thead { display:grid; grid-template-columns:50px 1fr 90px 1.2fr 90px 70px; gap:8px; align-items:center;
+    padding:8px 10px; color:#9aaba4; font:10px 'DM Mono',monospace; letter-spacing:.05em; border-bottom:1px solid #45534a; }
+  .rank-table .rank-row { grid-template-columns:50px 1fr 90px 1.2fr 90px 70px; min-height:44px; padding:8px 10px; font-size:12px; }
+  .rank-table .rank-row .rank-mode { color:#c3cbbf; font-size:11px; }
+  .rank-table .rank-row b { font:14px 'DM Mono'; color:#f0d8a3; }
+  .rank-table .rank-row .rank-detail { color:#a8b8ae; }
+  .rank-filters { display:flex; flex-wrap:wrap; gap:14px; margin:16px 0; align-items:end; }
   .rank-filters label { display:grid; gap:5px; color:#ebd9b3; font:600 13px/1.5 serif; }
-  .rank-filters select,.rank-filters input { min-width:0; width:100%; border:1px solid #aa9168; border-radius:4px;
+  .rank-filters select,.rank-filters input { min-width:0; border:1px solid #aa9168; border-radius:4px;
     background:#f6eed9; color:#29382c; padding:8px; font:500 14px/1.4 sans-serif; }
   .rank-filters :focus-visible { outline:3px solid #edc67c; outline-offset:2px; }
+  .archive-toggle { min-width:140px; }
+  .filter-chips { border:0; margin:0; padding:0; min-width:0; }
+  .filter-chips legend { color:#ebd9b3; font:600 13px/1.5 serif; margin-bottom:6px; }
+  .chip-row { display:flex; flex-wrap:wrap; gap:6px; }
+  .filter-chip { position:relative; cursor:pointer; }
+  .filter-chip input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+  .chip-body { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:2px solid #637e70; border-radius:4px;
+    background:linear-gradient(110deg,#efe2be,#fff5db 55%,#e9d8b6); color:#29362e; font:500 13px/1.4 sans-serif;
+    box-shadow:0 2px 0 #0d211c; transition:transform .12s ease,box-shadow .12s ease; }
+  .filter-chip input:checked + .chip-body { border-color:#a94732; box-shadow:0 0 0 2px #ead29a,0 3px 0 #0d211c; }
+  .filter-chip input:focus-visible + .chip-body { outline:3px solid #ffdc88; outline-offset:3px; }
+  .chip-body.art-hundred i, .chip-body.art-target i, .chip-body.art-fixed i { display:block; width:18px; height:14px; }
+  .chip-body.art-hundred { background:linear-gradient(145deg,#aac1a7,#447360); color:#1a2e25; }
+  .chip-body.art-hundred i { background:linear-gradient(145deg,transparent 57%,#638a77 58% 75%,#396251 76%),#f6e5bb; }
+  .chip-body.art-target { background:linear-gradient(135deg,#d49b7a,#a26838); color:#fff5e6; }
+  .chip-body.art-target i { background:repeating-conic-gradient(from -50deg at 50% 100%,#f7d999 0 14deg,#a26838 15deg 17deg); clip-path:polygon(0 30%,12% 10%,33% 1%,67% 1%,88% 10%,100% 30%,50% 100%); border-radius:50% 50% 0 0; }
+  .chip-body.art-fixed { background:linear-gradient(140deg,#576a77,#273747); color:#f0f4f8; }
+  .chip-body.art-fixed i { position:relative; border-block:2px solid #ddbd83; }
+  .chip-body.art-fixed i::before { content:''; position:absolute; inset:0 1px; clip-path:polygon(0 0,100% 0,58% 50%,100% 100%,0 100%,42% 50%); background:linear-gradient(#e7edd9 20%,#d4ae67 21% 43%,#efe1bd 44% 77%,#d4ae67 78%); }
+  .setting-chip .chip-body { min-width:64px; justify-content:center; padding:6px 8px; }
+  .setting-chip .chip-icon { display:grid; place-items:center; width:16px; height:16px; }
+  .setting-chip .chip-icon i { display:block; width:12px; height:9px; }
+  .setting-chip .chip-label { font:600 12px/1 sans-serif; }
+  @media (max-width:680px) {
+    .rank-table .rank-thead { display:none; }
+    .rank-table .rank-row { grid-template-columns:40px 1fr auto; gap:4px 10px; }
+    .rank-table .rank-row .rank-num { grid-row:1 / 3; }
+    .rank-table .rank-row strong { grid-column:2; grid-row:1; }
+    .rank-table .rank-row b { grid-column:3; grid-row:1; text-align:right; }
+    .rank-table .rank-row .rank-mode { grid-column:2 / 4; grid-row:2; }
+    .rank-table .rank-row .rank-detail:nth-of-type(1) { grid-column:2; grid-row:3; }
+    .rank-table .rank-row .rank-detail:nth-of-type(2) { grid-column:3; grid-row:3; text-align:right; }
+    .rank-filters { flex-direction:column; align-items:stretch; }
+    .chip-row { gap:8px; }
+  }
   .match-hud { display:grid; grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); gap:4px; margin:0 0 6px; }
   .match-hud > div { position:relative; min-width:0; padding:4px 8px 7px; border:1px solid #526a59;
     background:linear-gradient(115deg,#2a4135,#192923); border-radius:3px; }
@@ -778,12 +820,6 @@ function competitionKey(mode: VerseMode, competition: Competition, limit: number
   const unit = competition === 'target' ? '枚' : '秒';
   return rankingKey(mode) + '-' + competition + '-' + limit + unit;
 }
-function topTen(rows: RecordRow[], competition: Competition) {
-  return rows.sort((a, b) => b.completed - a.completed
-    || (competition === 'target' || (competition === 'hundred' && a.completed === poems.length) ? a.time - b.time : 0)
-    || b.score - a.score).slice(0, 10);
-}
-
 function readRankings(key: string): RecordRow[] {
   try {
     const rows = JSON.parse(localStorage.getItem(key) || '[]');
@@ -807,22 +843,53 @@ function randomHex(bytes: number) {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), n => n.toString(16).padStart(2, '0')).join('');
 }
 
-function SharedRanking({ mode, competition, limit }: { mode: VerseMode; competition: Competition; limit: string }) {
+const competitionMeta = {
+  hundred: { short: '100首', unit: '秒', values: [30, 60, 90], icon: 'art-hundred' },
+  target: { short: '枚数', unit: '枚', values: [10, 25, 50, 75, 100], icon: 'art-target' },
+  fixed: { short: '固定時間', unit: '秒', values: [30, 60, 150, 300, 600], icon: 'art-fixed' },
+} as const;
+const modeMeta: Record<VerseMode, { short: string; icon: string }> = {
+  upper: { short: '上の句', icon: 'picture-upper' },
+  lower: { short: '下の句', icon: 'picture-lower' },
+  full: { short: '一首', icon: 'picture-full' },
+  split: { short: '分割', icon: 'picture-split' },
+  recall: { short: '暗唱', icon: 'picture-recall' },
+};
+
+function formatModeLabel(row: RecordRow) {
+  const comp = row.competition && competitionMeta[row.competition as Competition];
+  const md = row.mode && modeMeta[row.mode as VerseMode];
+  const setting = row.setting;
+  if (!comp || !md) return '—';
+  return `${comp.short}・${md.short}${setting != null ? '・' + setting + comp.unit : ''}`;
+}
+function formatMissRate(row: RecordRow) {
+  const attempts = (row.correct ?? 0) + (row.mistakes ?? 0);
+  if (!attempts) return '—';
+  return ((row.mistakes ?? 0) * 100 / attempts).toFixed(1) + '%';
+}
+
+function SharedRanking({ filters }: { filters: RankingFilters }) {
   const [rows, setRows] = useState<RecordRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const { competition, mode, limit } = filters;
   useEffect(() => {
     let active = true;
     const url = new URL(rankingEndpoint, window.location.href);
-    url.search = new URLSearchParams({ mode, competition, limit }).toString();
+    const params = new URLSearchParams({ view: 'global' });
+    if (competition) params.set('competition', competition);
+    if (mode) params.set('mode', mode);
+    if (limit != null) params.set('limit', String(limit));
+    url.search = params.toString();
     setRows(null);
     setFailed(false);
     rankingRequest(url).then(next => { if (active) setRows(next); })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [mode, competition, limit, attempt]);
+  }, [competition, mode, limit, attempt]);
   if (failed) return <p role="status">ランキングを取得できませんでした。 <button onClick={() => setAttempt(n => n + 1)}>再読み込み</button></p>;
-  return rows ? <RankingList rows={rows} competition={competition} /> : <p role="status">ランキングを読み込み中…</p>;
+  return rows ? <RankingTable rows={rows} currentId={undefined} /> : <p role="status">ランキングを読み込み中…</p>;
 }
 
 // 時間制モードで、対象の句をノーミスで打ち切ったときの基本加算（秒）。
@@ -865,108 +932,144 @@ function HomeScreen({ startButton, openSettings, openRanking }: {
   useEffect(() => {
     try { sessionStorage.setItem('uta-featured-poem', String(featured.no)); } catch { /* 表示はそのまま続ける。 */ }
   }, [featured]);
-  return <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌詠み。</p><div className="hero-buttons"><button className="primary" ref={startButton} onClick={openSettings} aria-keyshortcuts="Enter Space">札を選んで遊ぶ <span>↗</span></button><button className="text-link" onClick={openRanking}>ランキングを見る <span>→</span></button></div><div className="hero-note"><kbd>Enter</kbd> または <kbd>Space</kbd> で遊びの設定へ</div></div><div className="hero-art"><div className="sun"/><div className="vertical-poem">{[featured.upper, featured.lower].join(' ').split(/\s+/).map((phrase, i) => <React.Fragment key={i}>{i > 0 && <br/>}{phrase}</React.Fragment>)}</div><div className="card-annotation">No. {String(featured.no).padStart(3, '0')} <span>{featured.poet}</span></div><div className="hero-counter"><strong>{poems.length}</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>;
+  return <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌麿。</p><div className="hero-buttons"><button className="primary" ref={startButton} onClick={openSettings} aria-keyshortcuts="Enter Space">札を選んで遊ぶ <span>↗</span></button><button className="text-link" onClick={openRanking}>ランキングを見る <span>→</span></button></div><div className="hero-note"><kbd>Enter</kbd> または <kbd>Space</kbd> で遊びの設定へ</div></div><div className="hero-art"><div className="sun"/><div className="vertical-poem">{[featured.upper, featured.lower].join(' ').split(/\s+/).map((phrase, i) => <React.Fragment key={i}>{i > 0 && <br/>}{phrase}</React.Fragment>)}</div><div className="card-annotation">No. {String(featured.no).padStart(3, '0')} <span>{featured.poet}</span></div><div className="hero-counter"><strong>{poems.length}</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>;
 }
 
-function RankingList({ rows, competition, currentId }: {
-  rows: RecordRow[]; competition: Competition; currentId?: string;
-}) {
+type RankingFilters = { competition: Competition | ''; mode: VerseMode | ''; limit: number | null };
+
+function RankingTable({ rows, currentId }: { rows: RecordRow[]; currentId?: string }) {
   const listRef = useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
-    // 結果画面全体を動かさず、ランキング枠内で今回の行が見える位置に合わせる。
     const list = listRef.current;
     const current = list?.querySelector<HTMLElement>('.rank-current');
     if (list && current) list.scrollTop = Math.max(0, current.offsetTop - (list.clientHeight - current.offsetHeight) / 2);
   }, [currentId]);
-  return <div ref={listRef} className="rank-list" aria-live={currentId ? 'off' : 'polite'}>{rows.length ? rows.slice(0, 10).map((row, i) =>
+  return <div ref={listRef} className="rank-list rank-table" aria-live={currentId ? 'off' : 'polite'}>
+    <div className="rank-thead" aria-hidden="true">
+      <span>順位</span><span>名前</span><span>スコア</span><span>プレイモード</span><span>速度</span><span>ミス率</span>
+    </div>
+    {rows.length ? rows.slice(0, 100).map((row, i) =>
       <div className={'rank-row' + (currentId && row.id === currentId ? ' rank-current' : '')} key={row.id ?? row.date + '-' + i}>
-        <span className={'rank-num' + (i === 0 ? ' gold' : '')}>{String(i + 1).padStart(2, '0')}</span><strong>{row.name}{currentId && row.id === currentId && <small className="rank-you">今回</small>}</strong>
-        <span className="rank-detail">{competition === 'target' || (competition === 'hundred' && row.completed === poems.length) ? raceTime(row.time) : row.completed + '枚'}</span>
+        <span className={'rank-num' + (i === 0 ? ' gold' : '')}>{String(i + 1).padStart(2, '0')}</span>
+        <strong>{row.name}{currentId && row.id === currentId && <small className="rank-you">今回</small>}</strong>
         <b>{row.score.toLocaleString()}<small> pt</small></b>
-        <dl className="rank-speeds">
-          <div><dt>最高速度</dt><dd>{row.peakKpm == null ? '—' : row.peakKpm + ' 正打/分'}</dd></div>
-          <div><dt>平均速度</dt><dd>{row.averageKpm == null ? '—' : row.averageKpm + ' 正打/分'}</dd></div>
-        </dl>
-      </div>) : <div className="empty-rank"><span>◇</span><p>この条件の記録はまだありません。</p></div>}</div>;
+        <span className="rank-mode">{formatModeLabel(row)}</span>
+        <span className="rank-detail">{row.averageKpm ?? row.peakKpm ?? '—'} <small>打/分</small></span>
+        <span className="rank-detail">{formatMissRate(row)}</span>
+      </div>) : <div className="empty-rank"><span>◇</span><p>この条件の記録はまだありません。</p></div>}
+  </div>;
+}
+
+function RankingList({ rows, currentId }: {
+  rows: RecordRow[]; currentId?: string;
+}) {
+  return <RankingTable rows={rows} currentId={currentId} />;
+}
+
+function FilterChips<T extends string>({ label, options, value, onChange }: {
+  label: string; options: { value: T; label: string; icon: string }[]; value: T | ''; onChange: (value: T | '') => void;
+}) {
+  return <fieldset className="filter-chips"><legend>{label}</legend><div className="chip-row">{options.map(opt =>
+    <label key={opt.value || 'all'} className="filter-chip">
+      <input type="radio" name={label} value={opt.value} checked={value === opt.value} onChange={() => onChange(opt.value)} />
+      <span className={opt.icon ? 'chip-body ' + opt.icon : 'chip-body'}>{opt.label}</span>
+    </label>)}
+  </div></fieldset>;
+}
+
+function SettingFilter({ competition, value, onChange }: { competition: Competition | ''; value: number | null; onChange: (value: number | null) => void }) {
+  if (!competition) return null;
+  const meta = competitionMeta[competition];
+  return <fieldset className="filter-chips filter-setting"><legend>{meta.short}の設定</legend><div className="chip-row">{[
+    { value: null, label: 'すべて', icon: '' },
+    ...meta.values.map(v => ({ value: v, label: String(v) + meta.unit, icon: meta.icon })),
+  ].map(opt =>
+    <label key={String(opt.value)} className="filter-chip setting-chip">
+      <input type="radio" name="limit" value={opt.value ?? 'all'} checked={value === opt.value} onChange={() => onChange(opt.value)} />
+      <span className={opt.icon ? 'chip-body ' + opt.icon : 'chip-body'}>
+        {opt.icon && <span className="chip-icon" aria-hidden="true"><i /></span>}
+        <span className="chip-label">{opt.label}</span>
+      </span>
+    </label>)}
+  </div></fieldset>;
 }
 
 // ランキングの閲覧条件はこの画面だけで持つ。プレイ設定や過去の記録は書き換えない。
-function RankingScreen({ initialCompetition, initialMode, initialCards, initialSeconds, initialDuration }: {
-  initialCompetition: Competition; initialMode: VerseMode; initialCards: number; initialSeconds: number; initialDuration: string;
+function RankingScreen({ initialCompetition, initialMode, initialCards, initialSeconds }: {
+  initialCompetition: Competition; initialMode: VerseMode; initialCards: number; initialSeconds: number;
 }) {
-  const [competition, setCompetition] = useState(initialCompetition);
-  const [mode, setMode] = useState(initialMode);
   const [archive, setArchive] = useState(false);
-  const [cards, setCards] = useState(String(initialCards));
-  const [seconds, setSeconds] = useState(String(initialSeconds));
-  const [duration, setDuration] = useState(initialDuration);
-  const classic = competition === 'hundred';
-  const target = competition === 'target';
-  const unit = target ? '枚' : '秒';
-  const max = target ? poems.length : 3600;
-  const recordedLimits = useMemo(() => {
-    if (classic || !archive) return [];
-    const values: number[] = [];
-    const prefix = rankingKey(mode) + '-' + competition + '-';
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key?.startsWith(prefix) || !key.endsWith(unit)) continue;
-        const value = Number(key.slice(prefix.length, -unit.length));
-        if (wholeNumberUpTo(max)(value) && readRankings(key).length) values.push(value);
-      }
-    } catch { /* 保存が制限されている環境でもプリセットを選べる。 */ }
-    return values.sort((a, b) => a - b);
-  }, [classic, mode, competition, unit, max, archive]);
-  const presets = target ? cardChoices : timeChoices;
-  const pastLimits = recordedLimits.filter(value => !presets.includes(value));
-  const requested = Number(target ? cards : seconds);
-  const selected = presets.includes(requested) || pastLimits.includes(requested) ? requested : presets[0];
-  const limit = classic ? Number(duration) : selected;
-  const legacyKey = rankingKey(mode);
-  const legacy = classic && archive ? readRankings(legacyKey) : [];
-  // 初期持ち時間を持たない旧100首記録は、秒数を推測せず総合にも含める。
-  let rows: RecordRow[] = [];
-  if (archive && classic && duration === 'all') {
-    const byDuration = classicDurations.map(value => readRankings(competitionKey(mode, competition, value)));
-    rows = topTen(legacy.concat(...byDuration), competition);
-  } else if (archive && classic && duration === 'legacy') {
-    rows = legacy;
-  } else if (archive) {
-    rows = readRankings(competitionKey(mode, competition, limit));
+  const [filters, setFilters] = useState<RankingFilters>({
+    competition: '',
+    mode: '',
+    limit: null,
+  });
+  const [localFilters, setLocalFilters] = useState<{ competition: Competition; mode: VerseMode; limit: number }>({ competition: initialCompetition, mode: initialMode, limit: initialCards });
+  void initialSeconds;
+
+  const competitionOptions: { value: Competition | ''; label: string; icon: string }[] = [
+    { value: '', label: 'すべて', icon: '' },
+    ...(['hundred','target','fixed'] as Competition[]).map(c => ({ value: c, label: competitionMeta[c].short, icon: competitionMeta[c].icon })),
+  ];
+  const modeOptions: { value: VerseMode | ''; label: string; icon: string }[] = [
+    { value: '', label: 'すべて', icon: '' },
+    ...(['upper','lower','full','split','recall'] as VerseMode[]).map(m => ({ value: m, label: modeMeta[m].short, icon: modeMeta[m].icon })),
+  ];
+
+  if (archive) {
+    const { competition, mode, limit } = localFilters;
+    const classic = competition === 'hundred';
+    const target = competition === 'target';
+    const unit = target ? '枚' : '秒';
+    const max = target ? poems.length : 3600;
+    const recordedLimits = useMemo(() => {
+      if (classic) return [];
+      const values: number[] = [];
+      const prefix = rankingKey(mode) + '-' + competition + '-';
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key?.startsWith(prefix) || !key.endsWith(unit)) continue;
+          const value = Number(key.slice(prefix.length, -unit.length));
+          if (wholeNumberUpTo(max)(value) && readRankings(key).length) values.push(value);
+        }
+      } catch { /* 保存が制限されている環境でもプリセットを選べる。 */ }
+      return values.sort((a, b) => a - b);
+    }, [classic, mode, competition, unit, max]);
+    const presets = target ? cardChoices : timeChoices;
+    const pastLimits = recordedLimits.filter(value => !presets.includes(value));
+    const selected = presets.includes(limit) || pastLimits.includes(limit) ? limit : presets[0];
+    const rows = readRankings(competitionKey(mode, competition, selected));
+    return <article id="ranking" className="ranking-card">
+      <div className="ranking-heading"><div><span className="section-label">TOP PLAYERS</span><h2>ランキング</h2></div><span className="ranking-icon" aria-hidden="true">♛</span></div>
+      <div className="rank-filters">
+        <label className="archive-toggle">保存先<select value="old" onChange={e => setArchive(e.target.value === 'old')}>
+          <option value="shared">みんなの記録</option><option value="old">この端末の以前の記録</option>
+        </select></label>
+        <FilterChips label="競技" options={competitionOptions} value={competition} onChange={v => setLocalFilters(f => ({ ...f, competition: v || initialCompetition, limit: v === 'hundred' ? 60 : f.limit }))} />
+        <FilterChips label="難易度" options={modeOptions} value={mode} onChange={v => setLocalFilters(f => ({ ...f, mode: v || initialMode }))} />
+        {competition !== 'hundred' && <label>設定<select value={selected} onChange={e => setLocalFilters(f => ({ ...f, limit: Number(e.target.value) }))}>
+          {presets.map(value => <option key={value} value={value}>{value}{unit}</option>)}
+          {pastLimits.map(value => <option key={value} value={value}>{value}{unit}（記録あり）</option>)}
+        </select></label>}
+      </div>
+      <RankingList rows={rows} />
+      <div className="ranking-foot"><span>この端末の以前の記録</span><span>TOP 10</span></div>
+    </article>;
   }
 
-  const setLimit = target ? setCards : setSeconds;
-
   return <article id="ranking" className="ranking-card">
-    <div className="ranking-heading"><div><span className="section-label">TOP PLAYERS</span><h2>ランキング</h2></div><span className="ranking-icon" aria-hidden="true">♛</span></div>
-    <div className="rank-filters" role="group" aria-label="ランキングの表示条件">
-      <label>保存先<select value={archive ? 'old' : 'shared'} onChange={e => {
-        setArchive(e.target.value === 'old');
-        if (duration === 'legacy') setDuration('all');
-      }}><option value="shared">みんなの記録</option><option value="old">この端末の以前の記録</option></select></label>
-      <label>競技<select value={competition} onChange={e => setCompetition(e.target.value as Competition)}>
-        {(Object.keys(competitions) as Competition[]).map(c => <option key={c} value={c}>{competitions[c]}</option>)}
+    <div className="ranking-heading"><div><span className="section-label">TOP PLAYERS</span><h2>総合ランキング</h2></div><span className="ranking-icon" aria-hidden="true">♛</span></div>
+    <div className="rank-filters global-filters">
+      <label className="archive-toggle">保存先<select value="shared" onChange={e => setArchive(e.target.value === 'old')}>
+        <option value="shared">みんなの記録</option><option value="old">この端末の以前の記録</option>
       </select></label>
-      <label>級・出題方法<select value={mode} onChange={e => setMode(e.target.value as VerseMode)}>
-        {(Object.keys(levels) as VerseMode[]).map(m => <option key={m} value={m}>{levels[m].label}</option>)}
-      </select></label>
-      {classic ? <label>開始時の持ち時間<select value={duration} onChange={e => setDuration(e.target.value)}>
-        <option value="all">すべて</option>
-        {classicDurations.map(n => <option key={n} value={n}>{n}秒</option>)}
-        {archive && <option value="legacy">以前の記録（持ち時間不明）</option>}
-      </select></label> : <label>{target ? '指定枚数' : '制限時間（秒）'}
-        <select value={selected} onChange={e => setLimit(e.target.value)}>
-          {presets.map(value => <option key={value} value={value}>{value}{unit}{recordedLimits.includes(value) ? '（記録あり）' : ''}</option>)}
-          {pastLimits.length > 0 && <optgroup label="以前の記録">
-            {pastLimits.map(value => <option key={value} value={value}>{value}{unit}</option>)}
-          </optgroup>}
-        </select>
-      </label>}
+      <FilterChips label="競技" options={competitionOptions} value={filters.competition} onChange={v => setFilters(f => ({ ...f, competition: v as Competition, limit: v ? f.limit : null }))} />
+      <FilterChips label="難易度" options={modeOptions} value={filters.mode} onChange={v => setFilters(f => ({ ...f, mode: v as VerseMode }))} />
+      <SettingFilter competition={filters.competition} value={filters.limit} onChange={v => setFilters(f => ({ ...f, limit: v }))} />
     </div>
-    {archive ? <RankingList rows={rows} competition={competition} /> :
-      <SharedRanking key={mode + competition + (classic ? duration : selected)} mode={mode} competition={competition} limit={classic ? duration : String(selected)} />}
-    <div className="ranking-foot"><span>{archive ? 'この端末の以前の記録' : 'みんなの記録'}</span><span>TOP 10</span></div>
+    <SharedRanking filters={filters} />
+    <div className="ranking-foot"><span>みんなの記録</span><span>TOP 100</span></div>
   </article>;
 }
 
@@ -1449,8 +1552,8 @@ function App() {
   return <main className={"shell screen-" + screen} ref={screenRoot} tabIndex={-1}>
     <style>{laneStyle}</style>
     <header className="topbar">
-      <button className="brand" onClick={playing ? returnToMenu : () => setScreen('home')} aria-label="歌詠み トップへ">
-        <span className="brand-mark">歌</span><span>歌詠み<span className="brand-sub">UTA-YOMI TYPING</span></span>
+      <button className="brand" onClick={playing ? returnToMenu : () => setScreen('home')} aria-label="歌麿タイピング トップへ">
+        <span className="brand-mark">歌</span><span>歌麿タイピング<span className="brand-sub">UTAMARO-BOY TYPING</span></span>
       </button>
       <nav aria-label="メニュー">{playing
         ? <button onClick={returnToMenu}>中断してトップへ</button>
@@ -1576,7 +1679,7 @@ function App() {
           <p className="result-place"><span>今回の順位</span>
             {placement > 0 ? <strong>{placement}<small>位</small></strong> : <strong className="outside-top">圏外</strong>}
           </p>
-          <RankingList rows={rankings} competition={competition} currentId={resultId} />
+          <RankingList rows={rankings} currentId={resultId} />
         </section>}
         <div className="board-stats"><div><span>ミス</span><b>{mistakes}</b></div>{playing && <div><span>ミス率</span><b>{measured.missRate}%</b></div>}{playing && streak > 0 && <div><span>ノーミス連続</span><b>{streak}<small> 枚</small></b></div>}<div className="board-tip">{endless ? <>100首で練習終了。<br/>ランキング対象外の練習モード。</> : objective}</div></div></div>}
       {screen === 'settings' && <div className="setup-start"><p>{objective}<br/>{level.help}<br/>{endless ? '採点なしで100首を練習できます。途中でやめるときはEsc。' : <>{mode === 'recall'
@@ -1584,8 +1687,8 @@ function App() {
             : `1枚で${level.points}点。ノーミスならさらに${level.points / 5}点。`}<br/>札ごとの入力速度でも加点（100正打/分で基本点の10％、最大25％）。<br/>{extendTime && `${timeRule}各句ノーミスなら、${level.kpmPerBonusSecond}正打/分ごとにさらに＋1秒（最大＋${maxSpeedSeconds}秒）。${bothHalves ? `上下ともノーミスならさらに＋${cleanBonus}秒。` : ''}連続ノーミスは2枚目から＋1秒ずつ、最大＋${maxStreakBonus}秒。延長は残り${timeBonusCeiling}秒まで。超過1秒につき${pointsPerExcessSecond}点。`}</>}{!endless && <><br/>成績は「名無し」で共有ランキングに自動登録されます。</>}</p><button className="start-inline" type="submit" form="settings">挑戦をはじめる <span>→</span></button></div>}
     </section>}
     {(screen === 'how' || screen === 'ranking') && <section className="lower-grid">{screen === 'how' ? <article id="how" className="how-card"><span className="section-label">HOW TO PLAY</span><h2>遊び方は、かんたん。</h2><div className="steps"><div><b>01</b><strong>スタート</strong><p>競技と出題方法を選んで<br/>挑戦をはじめよう。</p></div><div><b>02</b><strong>ローマ字入力</strong><p>表示された歌を<br/>そのまま打ち込む。</p></div><div><b>03</b><strong>記録に挑む</strong><p>同じ競技条件で<br/>枚数やタイムを競おう。</p></div></div></article> : <RankingScreen initialCompetition={competition} initialMode={mode} initialCards={cardTarget} initialSeconds={fixedSeconds}
-        initialDuration={resultRow.current && classic ? String(seconds) : 'all'} />}</section>}
-    <footer>{screen !== 'home' && !playing && <button onClick={() => setScreen('home')}>← トップへ</button>}<span>© 2026 UTA-YOMI</span></footer>
+        />}</section>}
+    <footer>{screen !== 'home' && !playing && <button onClick={() => setScreen('home')}>← トップへ</button>}<span>© 2026 UTAMARO-BOY TYPING</span></footer>
   </main>;
 }
 

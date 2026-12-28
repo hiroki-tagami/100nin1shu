@@ -14,9 +14,12 @@ db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
     competition TEXT NOT NULL, mode TEXT NOT NULL, setting INTEGER NOT NULL,
     name TEXT NOT NULL, completed INTEGER NOT NULL, score INTEGER NOT NULL,
     time REAL NOT NULL, peakKpm INTEGER NOT NULL, averageKpm INTEGER NOT NULL,
-    date INTEGER NOT NULL
+    mistakes INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting);`);
+  CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting);
+  CREATE INDEX IF NOT EXISTS score_global ON records(score DESC);`);
+// 既存 DB に mistakes 列がない場合は追加する。
+try { db.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0'); } catch {}
 
 const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,150,300,600] };
 const modes = ['upper','lower','full','split','recall'];
@@ -24,13 +27,13 @@ const origins = new Set((process.env.RANKING_ORIGINS || 'http://localhost:8080,h
 const order = `ORDER BY completed DESC,
   CASE WHEN competition='target' OR (competition='hundred' AND completed=100) THEN time ELSE 0 END ASC,
   score DESC, date ASC, id ASC LIMIT 10`;
-const cols = 'id,name,completed,score,time,peakKpm,averageKpm,date';
+const cols = 'id,competition,mode,setting,name,completed,score,time,peakKpm,averageKpm,mistakes,date';
 const exact = 'competition=? AND mode=? AND setting=?';
 const readBoard = db.prepare(`SELECT ${cols} FROM records WHERE ${exact} ${order}`);
 const readAll = db.prepare(`SELECT ${cols} FROM records WHERE competition=? AND mode=? ${order}`);
 const trimBoard = db.prepare(`DELETE FROM records WHERE ${exact} AND id NOT IN (SELECT id FROM records WHERE ${exact} ${order})`);
 const find = db.prepare('SELECT owner,competition,mode,setting FROM records WHERE id=?');
-const insert = db.prepare('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+const insert = db.prepare('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
 const rename = db.prepare('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?');
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 function board(competition, mode, limit, allowAll) {
@@ -39,14 +42,24 @@ function board(competition, mode, limit, allowAll) {
   if (!limits[competition].includes(limit)) fail(400, '枚数または時間が不正です');
   return [competition, mode, limit];
 }
+function filter(value, list) { return value && list.includes(value) ? value : undefined; }
 function integer(n, max) { return Number.isSafeInteger(n) && n >= 0 && n <= max; }
+function buildGlobal(whereParts) {
+  const conditions = [];
+  const params = [];
+  for (const { col, value } of whereParts) {
+    if (value != null) { conditions.push(`${col}=?`); params.push(value); }
+  }
+  const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
+  return { sql: `SELECT ${cols} FROM records ${where} ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 100`, params };
+}
 
 function save(data) {
   if (!data || typeof data !== 'object') fail(400, '記録が不正です');
-  const {competition, mode, limit, id, token, revision, name, completed, score, time, peakKpm, averageKpm} = data;
+  const {competition, mode, limit, id, token, revision, name, completed, score, time, peakKpm, averageKpm, mistakes} = data;
   const group = board(competition, mode, limit, false);
   if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id) || typeof token !== 'string' ||
-      !/^[a-f0-9]{64}$/.test(token) || !integer(revision, 1000000) ||
+      !/^[a-f0-9]{64}$/.test(token) || !integer(revision, 1000000) || !integer(mistakes, 1e7) ||
       typeof name !== 'string' || !name.trim() || name.length > 12 || /[\u0000-\u001f\u007f]/u.test(name) ||
       !integer(completed, competition === 'fixed' ? 100000 : 100) || (competition === 'target' && completed !== limit) ||
       !integer(score, 1e9) || !Number.isFinite(time) || time <= 0 || !integer(peakKpm, 1e7) || !integer(averageKpm, 1e7)) fail(400, '記録が不正です');
@@ -59,7 +72,7 @@ function save(data) {
       // 得点・タイムは初回確定。遅れて届いた古い名前で上書きしない。
       rename.run(name.trim(), revision, id, revision);
     } else {
-      insert.run(id,owner,revision,...group,name.trim(),completed,score,time,peakKpm,averageKpm,Date.now());
+      insert.run(id,owner,revision,...group,name.trim(),completed,score,time,peakKpm,averageKpm,mistakes,Date.now());
     }
     trimBoard.run(...group,...group);
     const rows = readBoard.all(...group);
@@ -96,9 +109,18 @@ const server = http.createServer(async (req, res) => {
     let rows;
     if (req.method === 'GET') {
       const query = url.searchParams;
-      const limit = query.get('limit');
-      const group = board(query.get('competition'), query.get('mode'), limit === 'all' ? limit : Number(limit), true);
-      rows = group.length === 2 ? readAll.all(...group) : readBoard.all(...group);
+      if (query.get('view') === 'global') {
+        const { sql, params } = buildGlobal([
+          { col: 'competition', value: filter(query.get('competition'), Object.keys(limits)) },
+          { col: 'mode', value: filter(query.get('mode'), modes) },
+          { col: 'setting', value: query.has('limit') ? Number(query.get('limit')) : undefined },
+        ]);
+        rows = db.prepare(sql).all(...params);
+      } else {
+        const limit = query.get('limit');
+        const group = board(query.get('competition'), query.get('mode'), limit === 'all' ? limit : Number(limit), true);
+        rows = group.length === 2 ? readAll.all(...group) : readBoard.all(...group);
+      }
     } else if (req.method === 'POST') rows = save(await jsonBody(req));
     else fail(405, '未対応のメソッドです');
     res.end(JSON.stringify(rows));

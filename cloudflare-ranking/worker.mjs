@@ -2,12 +2,14 @@ import { DurableObject } from 'cloudflare:workers';
 
 const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [30, 60, 150, 300, 600] };
 const modes = ['upper', 'lower', 'full', 'split', 'recall'];
-const fields = 'id, name, completed, score, time, peakKpm, averageKpm, date';
+const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, date';
 const condition = 'competition = ? AND mode = ? AND setting = ?';
-// 順位と同点時の並びを、結果画面・条件別・100首総合で共通にする。
+// 結果画面・条件別ランキング用：完走数、タイム、スコア順。
 const order = `ORDER BY completed DESC, CASE WHEN competition = 'target' OR
   (competition = 'hundred' AND completed = 100) THEN time ELSE 0 END ASC,
   score DESC, date ASC, id ASC LIMIT 10`;
+// 総合ランキング用：スコアのみでソート。
+const globalOrder = 'ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 100';
 
 class InputError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -18,6 +20,7 @@ function checkBoard(competition, mode, limit, allowAll = false) {
   if (!limits[competition].includes(limit)) throw new InputError(400, '時間・枚数が不正です');
   return [competition, mode, limit];
 }
+function checkFilter(value, list) { return value && list.includes(value) ? value : undefined; }
 function integer(n, max) { return Number.isSafeInteger(n) && n >= 0 && n <= max; }
 
 async function readRecord(request) {
@@ -44,7 +47,7 @@ async function readRecord(request) {
   if (typeof row.id !== 'string' || !/^[0-9a-f]{32}$/.test(row.id) ||
       typeof row.token !== 'string' || !/^[0-9a-f]{64}$/.test(row.token) ||
       typeof row.name !== 'string' || !row.name.trim() || row.name.length > 12 || /[\u0000-\u001f\u007f]/u.test(row.name) ||
-      !integer(row.revision, 1e6) || !integer(row.score, 1e9) ||
+      !integer(row.revision, 1e6) || !integer(row.mistakes, 1e7) || !integer(row.score, 1e9) ||
       !Number.isFinite(row.time) || row.time <= 0 || !integer(row.completed, row.competition === 'fixed' ? 100000 : 100) ||
       (row.competition === 'target' && row.completed !== row.limit) ||
       !integer(row.peakKpm, 1e7) || !integer(row.averageKpm, 1e7)) throw new InputError(400, '記録が不正です');
@@ -57,16 +60,33 @@ export class Rankings extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.updateSchema();
     this.sql.exec(`CREATE TABLE IF NOT EXISTS records (
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL, competition TEXT NOT NULL,
       mode TEXT NOT NULL, setting INTEGER NOT NULL, name TEXT NOT NULL, completed INTEGER NOT NULL,
-      score INTEGER NOT NULL, time REAL NOT NULL, peakKpm INTEGER NOT NULL, averageKpm INTEGER NOT NULL, date INTEGER NOT NULL
+      score INTEGER NOT NULL, time REAL NOT NULL, peakKpm INTEGER NOT NULL, averageKpm INTEGER NOT NULL,
+      mistakes INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL
     )`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS score_global ON records(score DESC)');
   }
   top(group) {
     const where = group.length === 3 ? condition : 'competition = ? AND mode = ?';
     return this.sql.exec(`SELECT ${fields} FROM records WHERE ${where} ${order}`, ...group).toArray();
+  }
+  global({ competition, mode, limit }) {
+    const parts = [];
+    const params = [];
+    if (competition) { parts.push('competition = ?'); params.push(competition); }
+    if (mode) { parts.push('mode = ?'); params.push(mode); }
+    if (typeof limit === 'number') { parts.push('setting = ?'); params.push(limit); }
+    const where = parts.length ? 'WHERE ' + parts.join(' AND ') : '';
+    return this.sql.exec(`SELECT ${fields} FROM records ${where} ${globalOrder}`, ...params).toArray();
+  }
+  updateSchema() {
+    // 既存テーブルに mistakes 列がない場合は追加する。
+    const columns = this.sql.exec("SELECT name FROM pragma_table_info('records')").toArray().map(r => r.name);
+    if (!columns.includes('mistakes')) this.sql.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0');
   }
   record({row, group, owner}) {
     return this.ctx.storage.transactionSync(() => {
@@ -79,8 +99,8 @@ export class Rankings extends DurableObject {
         this.sql.exec('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?',
           row.name.trim(), row.revision, row.id, row.revision);
       } else {
-        this.sql.exec('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', row.id, owner, row.revision, ...group,
-          row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, Date.now());
+        this.sql.exec('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', row.id, owner, row.revision, ...group,
+          row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, row.mistakes, Date.now());
         this.sql.exec(`DELETE FROM records WHERE ${condition} AND id NOT IN
           (SELECT id FROM records WHERE ${condition} ${order})`, ...group, ...group);
       }
@@ -91,6 +111,14 @@ export class Rankings extends DurableObject {
     try {
       if (request.method === 'POST') return Response.json(this.record(await readRecord(request)));
       const q = new URL(request.url).searchParams;
+      const view = q.get('view');
+      if (view === 'global') {
+        return Response.json(this.global({
+          competition: checkFilter(q.get('competition'), Object.keys(limits)),
+          mode: checkFilter(q.get('mode'), modes),
+          limit: q.has('limit') ? Number(q.get('limit')) : undefined,
+        }));
+      }
       const raw = q.get('limit');
       return Response.json(this.top(checkBoard(q.get('competition'), q.get('mode'), raw === 'all' ? raw : Number(raw), true)));
     } catch (error) {

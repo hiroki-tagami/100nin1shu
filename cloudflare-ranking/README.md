@@ -1,4 +1,4 @@
-# 歌詠みタイピングの共有ランキング
+# 歌麿タイピング（UTAMARO-BOY TYPING）の共有ランキング
 
 GitHub Pages で配信するゲームに、Cloudflare Workers Free のランキング保存先を追加します。SQLite-backed Durable Object は初回デプロイ時に構成されます。ゲーム本体は前回のサーバーランキング対応版を使います。
 
