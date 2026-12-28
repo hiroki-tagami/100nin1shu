@@ -617,17 +617,13 @@
     border:0; box-shadow:none; background:none; padding:0; }
   .karuta-card-paper .karuta-column { font-size:clamp(11px,1.3vw,16px); line-height:1.36; }
   /*
-   * 札の画像モード。
-   * 文字を重ねないので、画像を隠すための紙もグラデーションも要りません。
-   * 絵をそのまま見せます（上の句が読めてしまうと答えが分かるため、
-   * 歌が書かれた上半分だけは薄い紙で覆います）。
+   * 札の画像モード（札のみ）。
+   * 下に文字を重ねないので、画像を隠すためのマスクも紙も要りません。
+   * 読み札の絵をそのまま見せます。
    */
   .karuta-fuda-image.is-art-only .karuta-card-art {
-    opacity:1; filter:none;
-    mask-image:linear-gradient(to bottom,transparent 0 34%,#000 46%);
-    -webkit-mask-image:linear-gradient(to bottom,transparent 0 34%,#000 46%); }
-  .karuta-fuda-image.is-art-only {
-    background:linear-gradient(to bottom,#e8dfc8 0 34%,transparent 46%),#f7f2e6; }
+    opacity:1; filter:none; mask-image:none; -webkit-mask-image:none; }
+  .karuta-fuda-image.is-art-only { background:#f7f2e6; }
   /*
    * 1枚の幅は、段数とともに KarutaBoard が決めています（--karuta-card-width）。
    * 画面の高さに合わせて段数を変えるため、CSS 側だけで計算すると
