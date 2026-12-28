@@ -1527,6 +1527,7 @@ function App() {
         id: randomHex(16), token: randomHex(32), date: Date.now(), name: '名無し',
         completed: done, score, time: elapsed.current,
         peakKpm: Math.round(peakKpm.current), averageKpm: measured.kpm,
+        mistakes,
       };
     }
     const record = resultRow.current;

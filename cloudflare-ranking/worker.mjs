@@ -60,7 +60,6 @@ export class Rankings extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.updateSchema();
     this.sql.exec(`CREATE TABLE IF NOT EXISTS records (
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL, competition TEXT NOT NULL,
       mode TEXT NOT NULL, setting INTEGER NOT NULL, name TEXT NOT NULL, completed INTEGER NOT NULL,
@@ -69,6 +68,16 @@ export class Rankings extends DurableObject {
     )`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS score_global ON records(score DESC)');
+    this.migrateMistakes();
+  }
+  migrateMistakes() {
+    // 既存テーブルに mistakes 列がない場合は追加する。
+    try {
+      const columns = this.sql.exec("SELECT name FROM pragma_table_info('records')").toArray().map(r => r.name);
+      if (!columns.includes('mistakes')) this.sql.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0');
+    } catch {
+      // テーブルがまだ存在しない場合など、無視して後続の CREATE TABLE に任せる。
+    }
   }
   top(group) {
     const where = group.length === 3 ? condition : 'competition = ? AND mode = ?';
@@ -82,11 +91,6 @@ export class Rankings extends DurableObject {
     if (typeof limit === 'number') { parts.push('setting = ?'); params.push(limit); }
     const where = parts.length ? 'WHERE ' + parts.join(' AND ') : '';
     return this.sql.exec(`SELECT ${fields} FROM records ${where} ${globalOrder}`, ...params).toArray();
-  }
-  updateSchema() {
-    // 既存テーブルに mistakes 列がない場合は追加する。
-    const columns = this.sql.exec("SELECT name FROM pragma_table_info('records')").toArray().map(r => r.name);
-    if (!columns.includes('mistakes')) this.sql.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0');
   }
   record({row, group, owner}) {
     return this.ctx.storage.transactionSync(() => {
