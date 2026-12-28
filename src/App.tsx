@@ -207,18 +207,37 @@ export function App() {
     function handleShortcut(event: KeyboardEvent) {
       if (isTypingTarget(event.target) || isModifier(event)) return;
 
-      if (event.key === 'Escape' && target !== 'home') {
-        event.preventDefault();
-        if (target === 'result') round.prepareRound();
-        else setScreen(target === 'settings' ? 'home' : 'settings');
+      if (event.key === 'Escape') {
+        handleEscape(target, event);
         return;
       }
-      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (!isStartKey(event.key)) return;
 
       event.preventDefault();
-      if (target === 'home') setScreen('settings');
-      else if (target === 'settings' || target === 'result') round.prepareRound();
-      else round.begin();
+      advance(target);
+    }
+
+    function handleEscape(current: Screen, event: KeyboardEvent) {
+      if (current === 'home') return;
+      event.preventDefault();
+      if (current === 'result') {
+        round.prepareRound();
+        return;
+      }
+      setScreen(current === 'settings' ? 'home' : 'settings');
+    }
+
+    /** Enter / Space で、今の画面から次の画面へ進みます。 */
+    function advance(current: Screen) {
+      if (current === 'home') {
+        setScreen('settings');
+        return;
+      }
+      if (current === 'ready') {
+        round.begin();
+        return;
+      }
+      round.prepareRound();
     }
   }, [screen]);
 
@@ -230,6 +249,11 @@ export function App() {
   function isModifier(event: KeyboardEvent) {
     return event.defaultPrevented || event.isComposing || event.repeat
       || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+  }
+
+  /** 画面を進めるキーか。 */
+  function isStartKey(key: string) {
+    return key === 'Enter' || key === ' ';
   }
 
   const resultId = finished ? submission.id : undefined;

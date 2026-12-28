@@ -134,20 +134,31 @@ function searchPath(kana: string, edges: Edge[][], guide: GuidePart[][], input: 
 
   function visit(i: number, offset: number): GuidePart[] | null {
     if (offset === input.length) return guide[i];
+
     const state = i + ':' + offset;
     if (failed.has(state)) return null;
 
+    const found = findStep(i, offset);
+    if (found) return found;
+
+    failed.add(state);
+    return null;
+  }
+
+  /** i 文字目から先の候補を順に試し、入力と合うものを1つ返します。 */
+  function findStep(i: number, offset: number): GuidePart[] | null {
     const rest = input.slice(offset);
+
     for (const { keys, end } of edges[i]) {
+      // 入力が候補より先まで進んでいる：この候補で確定して先へ進みます。
       if (rest.startsWith(keys)) {
         const tail = visit(end, offset + keys.length);
-        if (tail !== null) return [{ keys, kana: kana.slice(i, end) }, ...tail];
-      } else if (keys.startsWith(rest)) {
-        // 入力途中。ここまでのガイドを返して次の打鍵を待ちます。
-        return [{ keys, kana: kana.slice(i, end) }, ...guide[end]];
+        if (tail) return [{ keys, kana: kana.slice(i, end) }, ...tail];
+        continue;
       }
+      // 入力途中：ここまでのガイドを返して、次の打鍵を待ちます。
+      if (keys.startsWith(rest)) return [{ keys, kana: kana.slice(i, end) }, ...guide[end]];
     }
-    failed.add(state);
     return null;
   }
 
