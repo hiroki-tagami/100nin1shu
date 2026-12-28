@@ -1184,10 +1184,15 @@ function App() {
   const [showMiss, setShowMiss] = useState(false);
   const [liveSeconds, setLiveSeconds] = useState(0);
   const [score, setScore] = useState(0);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() => {
+    try { return localStorage.getItem('uta-typing-name') ?? ''; } catch { return ''; }
+  });
+  const [submission, setSubmission] = useState(() => ({
+    name: (() => { try { return localStorage.getItem('uta-typing-name')?.trim() || '名無し'; } catch { return '名無し'; } })(),
+    revision: 0,
+  }));
   const [rankings, setRankings] = useState<RecordRow[] | null>(null);
   const resultRow = useRef<(RecordRow & { token: string }) | null>(null);
-  const [submission, setSubmission] = useState({ name: '名無し', revision: 0 });
   const [recordStatus, setRecordStatus] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -1387,8 +1392,6 @@ function App() {
     setLeft(roundSeconds);
     resultRow.current = null;
     setRankings(null);
-    setName('');
-    setSubmission({ name: '名無し', revision: 0 });
     setSaveFailed(false);
     setRecordStatus('');
   }
@@ -1689,7 +1692,7 @@ function App() {
           </dl>{!endless && <>
             <p role="status">{recordStatus} {saveFailed && <button onClick={() => setSubmission(previous => ({ ...previous }))}>再送信</button>}</p>
             {placement > 0 && <div className="save-row">
-              <label>公開する名前 <input value={name} onChange={e => setName(e.target.value)} placeholder="名無し" maxLength={12}/></label>
+              <label>公開する名前 <input value={name} onChange={e => { const next = e.target.value.slice(0, 12); setName(next); try { localStorage.setItem('uta-typing-name', next); } catch {} }} placeholder="名無し" maxLength={12}/></label>
               <button disabled={(name.trim() || '名無し') === submission.name} onClick={() =>
                 setSubmission(previous => ({ name: name.trim() || '名無し', revision: previous.revision + 1 }))}>名前を反映</button>
             </div>}
