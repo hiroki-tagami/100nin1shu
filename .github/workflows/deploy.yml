@@ -19,15 +19,22 @@ jobs:
       worker_url: ${{ steps.worker.outputs.deployment-url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check ranking Worker files
+        run: |
+          for file in cloudflare-ranking/wrangler.jsonc cloudflare-ranking/worker.mjs; do
+            if [ ! -f "$file" ]; then
+              echo "::error file=$file::Missing $file in this commit. Check the directory name and commit both Worker files."
+              exit 1
+            fi
+          done
       - name: Deploy Worker and apply Durable Object migrations
         id: worker
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: cloudflare-ranking
           wranglerVersion: "4"
-          command: deploy
+          command: deploy --config ./cloudflare-ranking/wrangler.jsonc
 
   build:
     needs: rankings
