@@ -6,28 +6,51 @@ import { defaultName, nameMaxLength } from '../game-rules';
 import { raceTime } from '../format';
 import type { TypingMetrics } from '../scoring';
 
+/** 画面に出す値（App.tsx から受け取ります）。 */
 type Props = {
+  /** クリアした枚数。 */
   done: number;
+  /** プレイ時間（秒）。 */
   elapsedSeconds: number;
+  /** スコア。 */
   score: number;
+  /** この競技の総枚数。全首クリアの判定に使います。 */
   totalCards: number;
+  /** 採点なしの練習か。true ならランキング関連を隠します。 */
   endless: boolean;
+  /** 枚数指定タイムアタックか。 */
   timeAttack: boolean;
+  /** 固定時間チャレンジか。 */
   fixedTime: boolean;
+  /** 目標枚数。 */
   cardTarget: number;
+  /** 制限時間（秒）。 */
   fixedSeconds: number;
+  /** 難易度（暗唱モードのときだけ内訳を出します）。 */
   mode: string;
+  /** ヒントを見て完了した枚数。 */
   hintedCompletions: number;
+  /** ミス率・平均速度の計算結果。 */
   measured: TypingMetrics;
+  /** 最高速度（正打/分）。 */
   peakKpm: number;
+  /** 送信の状況メッセージ。 */
   recordStatus: string;
+  /** 送信に失敗したか。 */
   saveFailed: boolean;
+  /** 今回の順位（1位なら1、圏外なら0）。 */
   placement: number;
+  /** 名前の入力欄の中身。 */
   name: string;
+  /** サーバーに送信済みの名前。 */
   submittedName: string;
+  /** 名前が入力されたとき。 */
   onChangeName: (name: string) => void;
+  /** 「名前を反映」が押されたとき。 */
   onSubmitName: () => void;
+  /** 「再送信」が押されたとき。 */
   onResend: () => void;
+  /** 「再挑戦」が押されたとき。 */
   onRestart: () => void;
 };
 
@@ -40,23 +63,32 @@ function summaryText(props: Props) {
   return props.score.toLocaleString() + ' 点';
 }
 
-/** 暗唱モードの内訳。 */
-function RecallSummary({ done, hinted }: { done: number; hinted: number }) {
+/** 暗唱モードの内訳（ヒントなし／ヒントあり）。 */
+function RecallSummary({ done, hinted }: {
+  /** クリアした枚数。 */
+  done: number;
+  /** ヒントを見て完了した枚数。 */
+  hinted: number;
+}) {
   return (
     <dl className="typing-stats recall-summary" aria-label="暗唱の内訳">
+      {/* 全体からヒントありを引くと、ヒントなしで暗唱できた枚数になります */}
       <div><dt>ヒントなしで暗唱</dt><dd>{done - hinted} 首</dd></div>
       <div><dt>ヒントを見て完了</dt><dd>{hinted} 首</dd></div>
     </dl>
   );
 }
 
-/** 自分で入力できる名前欄。 */
+/** ランキングに載せる名前を入力する欄。 */
 function NameForm({ name, submittedName, onChange, onSubmit }: {
+  /** 入力欄の中身。 */
   name: string;
+  /** 送信済みの名前。 */
   submittedName: string;
   onChange: (name: string) => void;
   onSubmit: () => void;
 }) {
+  /** 実際に公開される名前（空なら「名無し」）。 */
   const resolved = name.trim() || defaultName;
   return (
     <div className="save-row">
@@ -64,28 +96,34 @@ function NameForm({ name, submittedName, onChange, onSubmit }: {
         <input value={name} placeholder={defaultName} maxLength={nameMaxLength}
                onChange={event => onChange(event.target.value)} />
       </label>
+      {/* 送信済みの名前と同じときは押せないようにします */}
       <button disabled={resolved === submittedName} onClick={onSubmit}>名前を反映</button>
     </div>
   );
 }
 
+/** 結果画面の中身。 */
 export function ResultPanel(props: Props) {
   const { measured, endless } = props;
 
   return (
     <div className="result-panel">
+      {/* 大きな枚数と、競技に応じた一言 */}
       <div className="result-kicker">本日の詠み上げ</div>
       <strong className="result-number">{props.done}<small>枚</small></strong>
       <p>{summaryText(props)}</p>
 
+      {/* 暗唱モードだけ、ヒントの使用状況を出します */}
       {props.mode === 'recall' && (
         <RecallSummary done={props.done} hinted={props.hintedCompletions} />
       )}
 
+      {/* タイピング成績。dt が見出し、dd が値です */}
       <dl className="typing-stats" aria-label="タイピング成績">
         <div>
           <dt>最高タイプ速度</dt>
           <dd>{Math.round(props.peakKpm)} 正打/分
+            {/* 分だけでなく秒あたりも添えると、速さがイメージしやすくなります */}
             <small className="per-second">{(props.peakKpm / 60).toFixed(2)} 正打/秒</small></dd>
         </div>
         <div>
@@ -96,12 +134,15 @@ export function ResultPanel(props: Props) {
         <div><dt>ミス率</dt><dd>{measured.missRate}%</dd></div>
       </dl>
 
+      {/* ランキングへの送信状況。練習モードでは表示しません */}
       {!endless && (
         <>
+          {/* role="status" を付けると、読み上げソフトが状況の変化を伝えてくれます */}
           <p role="status">
             {props.recordStatus}
             {props.saveFailed && <button onClick={props.onResend}>再送信</button>}
           </p>
+          {/* ランキングに入ったときだけ、名前を変えられるようにします */}
           {props.placement > 0 && (
             <NameForm name={props.name} submittedName={props.submittedName}
                       onChange={props.onChangeName} onSubmit={props.onSubmitName} />
