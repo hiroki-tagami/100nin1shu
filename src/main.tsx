@@ -915,6 +915,17 @@ function cheer(text: string) {
   window.speechSynthesis.speak(speech);
 }
 
+function scoringHelp(mode: VerseMode, level: { points: number; kpmPerBonusSecond: number; help: string }, extendTime: boolean, timeRule: string, bothHalves: boolean) {
+  const base = mode === 'recall'
+    ? <>ヒントなしで下の句を詠めば <strong>{level.points}点</strong>、ヒントを見た場合は <strong>{levels.split.points}点</strong>。</>
+    : <>1枚クリアで <strong>{level.points}点</strong>。</>;
+  const clean = mode === 'recall'
+    ? '上下の句ともにミスがなければ、それぞれ20%加点。'
+    : `ノーミスならさらに${level.points / 5}点加点。`;
+  const speed = <>入力速度でも加点。100正打/分で基本点の10%、最大25%まで。</>;
+  return <>{base} {clean} {speed} {extendTime && <>{timeRule} 各句ノーミスなら{level.kpmPerBonusSecond}正打/分ごとに＋1秒（最大＋{maxSpeedSeconds}秒）。{bothHalves && `上下ともノーミスならさらに＋${cleanBonus}秒。`}連続ノーミスは2枚目から＋1秒ずつ（最大＋{maxStreakBonus}秒）。延長は残り{timeBonusCeiling}秒まで。超過1秒につき{pointsPerExcessSecond}点。</>}</>;
+}
+
 type Screen = 'home' | 'settings' | 'ready' | 'play' | 'result' | 'how' | 'ranking';
 
 function HomeScreen({ startButton, openSettings, openRanking }: {
@@ -941,7 +952,7 @@ function HomeScreen({ startButton, openSettings, openRanking }: {
     void card.ready.then(image => { if (visible) setCardSrc(image.src); });
     return () => { visible = false; card.release(); };
   }, [artwork]);
-  return <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌麿。</p><div className="hero-buttons"><button className="primary" ref={startButton} onClick={openSettings} aria-keyshortcuts="Enter Space">札を選んで遊ぶ <span>↗</span></button><button className="text-link" onClick={openRanking}>ランキングを見る <span>→</span></button></div><div className="hero-note"><kbd>Enter</kbd> または <kbd>Space</kbd> で遊びの設定へ</div></div><div className="hero-art">{artwork && <img className="hero-card-bg" src={cardSrc} alt="" aria-hidden="true" />}<div className="sun"/><div className="vertical-poem">{[featured.upper, featured.lower].join(' ').split(/\s+/).map((phrase, i) => <React.Fragment key={i}>{i > 0 && <br/>}{phrase}</React.Fragment>)}</div><div className="card-annotation">No. {String(featured.no).padStart(3, '0')} <span>{featured.poet}</span></div><div className="hero-counter"><strong>{poems.length}</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>;
+  return <section className="hero" id="top"><div className="hero-copy"><div className="eyebrow"><span className="eyebrow-line"/> 百人一首 × タイピング</div><h1>歌を詠み、<br/><em>指で競え。</em></h1><p>流れる札を追いかけて、上の句から下の句まで。<br/>一番多く詠めた人が、今日の歌麿。</p><div className="hero-buttons"><button className="primary" ref={startButton} onClick={openSettings} aria-keyshortcuts="Enter Space">挑戦をはじめる <span>↗</span></button><button className="text-link" onClick={openRanking}>ランキングを見る <span>→</span></button></div><div className="hero-note"><kbd>Enter</kbd> または <kbd>Space</kbd> で遊びの設定へ</div></div><div className="hero-art">{artwork && <img className="hero-card-bg" src={cardSrc} alt="" aria-hidden="true" />}<div className="sun"/><div className="vertical-poem">{[featured.upper, featured.lower].join(' ').split(/\s+/).map((phrase, i) => <React.Fragment key={i}>{i > 0 && <br/>}{phrase}</React.Fragment>)}</div><div className="card-annotation">No. {String(featured.no).padStart(3, '0')} <span>{featured.poet}</span></div><div className="hero-counter"><strong>{poems.length}</strong><small>首の名歌に挑む</small></div><div className="art-grain"/></div></section>;
 }
 
 type RankingFilters = { competition: Competition | ''; mode: VerseMode | ''; limit: number | null };
@@ -1567,7 +1578,7 @@ function App() {
       </button>
       <nav aria-label="メニュー">{playing
         ? <button onClick={returnToMenu}>中断してトップへ</button>
-        : ([['settings', '遊びの設定'], ['how', '遊び方'], ['ranking', 'ランキング']] as const).map(([page, label]) =>
+        : ([['settings', '設定'], ['how', '遊び方'], ['ranking', 'ランキング']] as const).map(([page, label]) =>
           <button key={page} aria-current={screen === page ? 'page' : undefined} onClick={() => setScreen(page)}>{label}</button>)}
       </nav>
     </header>
@@ -1584,8 +1595,8 @@ function App() {
         </div>
       </div>
     </section>}
-    {(screen === 'settings' || playing || finished) && <section className="game-wrap"><div className="game-head"><div><h2>{playing ? matchLabel : finished ? '今回の成績' : '遊びの設定'}</h2></div></div>
-      {!finished && <form id="settings" onKeyDown={playing ? undefined : handleMenuKey} onSubmit={event => { event.preventDefault(); if (!playing) prepareRound(); }} className={'karuta-menu' + (playing ? ' compact' : '')} aria-label="遊びの設定">
+    {(screen === 'settings' || playing || finished) && <section className="game-wrap"><div className="game-head"><div><h2>{playing ? matchLabel : finished ? '今回の成績' : '設定'}</h2></div></div>
+      {!finished && <form id="settings" onKeyDown={playing ? undefined : handleMenuKey} onSubmit={event => { event.preventDefault(); if (!playing) prepareRound(); }} className={'karuta-menu' + (playing ? ' compact' : '')} aria-label="設定">
         {!playing && <p className="menu-key-hint"><kbd>↑ ↓</kbd> 項目を移動　<kbd>← →</kbd> 選択　<kbd>Enter / Space</kbd> 開始待ちへ　<kbd>Esc</kbd> トップへ</p>}
         {!playing && <fieldset className="competition-picker"><legend>競技を選ぶ</legend><div className="competition-tiles">
           {(Object.keys(competitions) as Competition[]).map(value => <label key={value} className="paper-choice">
@@ -1692,11 +1703,9 @@ function App() {
           <RankingList rows={rankings} currentId={resultId} />
         </section>}
         <div className="board-stats"><div><span>ミス</span><b>{mistakes}</b></div>{playing && <div><span>ミス率</span><b>{measured.missRate}%</b></div>}{playing && streak > 0 && <div><span>ノーミス連続</span><b>{streak}<small> 枚</small></b></div>}<div className="board-tip">{endless ? <>100首で練習終了。<br/>ランキング対象外の練習モード。</> : objective}</div></div></div>}
-      {screen === 'settings' && <div className="setup-start"><p>{objective}<br/>{level.help}<br/>{endless ? '採点なしで100首を練習できます。途中でやめるときはEsc。' : <>{mode === 'recall'
-            ? `ヒントなしは${level.points}点、ヒントを見た札は${levels.split.points}点。ノーミスでそれぞれ20％加点。`
-            : `1枚で${level.points}点。ノーミスならさらに${level.points / 5}点。`}<br/>札ごとの入力速度でも加点（100正打/分で基本点の10％、最大25％）。<br/>{extendTime && `${timeRule}各句ノーミスなら、${level.kpmPerBonusSecond}正打/分ごとにさらに＋1秒（最大＋${maxSpeedSeconds}秒）。${bothHalves ? `上下ともノーミスならさらに＋${cleanBonus}秒。` : ''}連続ノーミスは2枚目から＋1秒ずつ、最大＋${maxStreakBonus}秒。延長は残り${timeBonusCeiling}秒まで。超過1秒につき${pointsPerExcessSecond}点。`}</>}            {!endless && <><br/>成績は「名無し」で総合ランキングに自動登録されます。</>}</p><button className="start-inline" type="submit" form="settings">挑戦をはじめる <span>→</span></button></div>}
+      {screen === 'settings' && <div className="setup-start"><p className="setup-objective">{objective}</p><p className="setup-help">{level.help}</p><p className="setup-scoring">{endless ? '採点なしで100首を練習できます。途中でやめるときはEsc。' : scoringHelp(mode, level, extendTime, timeRule, bothHalves)}</p>{!endless && <p className="setup-note">成績は「名無し」で総合ランキングに自動登録されます。</p>}<button className="start-inline" type="submit" form="settings">挑戦をはじめる <span>→</span></button></div>}
     </section>}
-    {(screen === 'how' || screen === 'ranking') && <section className="lower-grid">{screen === 'how' ? <article id="how" className="how-card"><span className="section-label">HOW TO PLAY</span><h2>遊び方は、かんたん。</h2><div className="steps"><div><b>01</b><strong>スタート</strong><p>競技と出題方法を選んで<br/>挑戦をはじめよう。</p></div><div><b>02</b><strong>ローマ字入力</strong><p>表示された歌を<br/>そのまま打ち込む。</p></div><div><b>03</b><strong>記録に挑む</strong><p>同じ競技条件で<br/>枚数やタイムを競おう。</p></div></div></article> : <RankingScreen initialCompetition={competition} initialMode={mode} initialCards={cardTarget} initialSeconds={fixedSeconds}
+    {(screen === 'how' || screen === 'ranking') && <section className="lower-grid">{screen === 'how' ? <article id="how" className="how-card"><span className="section-label">HOW TO PLAY</span><h2>遊び方は、かんたん。</h2><div className="steps"><div><b>01</b><strong>競技を選ぶ</strong><p>100首モード・枚数指定・固定時間から、好きな競技を選ぼう。</p></div><div><b>02</b><strong>難易度を選ぶ</strong><p>上の句だけ、下の句だけ、一首まるごと、分割、暗唱から選べる。</p></div><div><b>03</b><strong>ローマ字入力</strong><p>表示された歌を、ガイドに沿って打ち込もう。</p></div></div><div className="scoring-guide"><h3>点数の計算方法</h3><dl><dt>基本点</dt><dd>1枚クリアで難易度に応じた点数。暗唱モードはヒントなしで更高点。</dd><dt>ノーミス加点</dt><dd>ミスなしでクリアすると、基本点の20%を追加。</dd><dt>速度加点</dt><dd>入力速度に応じて加点。100正打/分で基本点の10%、最大25%まで。</dd><dt>時間延長（100首モードのみ）</dt><dd>各句をノーミスで詠むと制限時間が延長される。速ければ速いほど長く延びる。</dd></dl></div></article> : <RankingScreen initialCompetition={competition} initialMode={mode} initialCards={cardTarget} initialSeconds={fixedSeconds}
         />}</section>}
     <footer>{screen !== 'home' && !playing && <button onClick={() => setScreen('home')}>← トップへ</button>}<span>© 2026 UTAMARO-BOY TYPING</span></footer>
   </main>;
