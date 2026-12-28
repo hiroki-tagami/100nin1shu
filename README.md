@@ -62,6 +62,7 @@ src/
   local-store.ts        ブラウザーへの保存
   format.ts             表示用の文字列づくり
   sounds.ts             効果音・BGM・応答音声
+  keyboard.ts           キーボード操作
   copy.ts               説明文の組み立て
   submission.ts         送信データの組み立て
   style.css / lane.css  見た目
