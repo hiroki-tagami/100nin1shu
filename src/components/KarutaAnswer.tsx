@@ -2,30 +2,21 @@
 //
 // ここがこのモードの肝です。打っている間は正誤が分からず、
 // 最後まで打ち切って初めて合っているかどうかが分かります。
-// どの札に打っているかは盤面の色で分かるので、ここでは文字とヒントだけを出します。
+// どの札に打っているかは盤面の色で分かるので、ここではガイドだけを出します。
 //
-// ローマ字のお手本は最初から出しません。出してしまうと、読まれた歌の下の句が
-// そのまま分かってしまい、札を探す遊びがなくなるためです。
-// 分からないときは Enter を押すと、次の1音だけをヒントとして出します。
+// ローマ字のお手本は「打ち始めてから」出します。最初から出すと、読まれた歌の
+// 下の句がそのまま分かってしまい、札を探す遊びがなくなるためです。
 
-import type { LowerUnit } from '../karuta-reader';
+import { ReadingLane } from './ReadingLane';
+import type { GuidePart } from '../types';
 
 type Props = {
-  /** 打っている文字列。 */
+  /** 打った文字列。ガイドの進み具合を決めるのに使います。 */
   typed: string;
-  /**
-   * いま打っている札の下の句（漢字と読み）。
-   * 打ち終えた音の数までを使って、見出しにルビ付きで出します。
-   */
-  lowerUnits: LowerUnit[];
-  /** 打ち終えた音の数。見出しの色分けに使います。 */
-  doneKana: number;
-  /** 次に打つ1音のローマ字（Enter で表示します）。 */
-  nextKeys: string;
-  /** ヒントを表示しているか。 */
-  hintOn: boolean;
-  /** 進み具合（%）。 */
-  progress: number;
+  /** 打っている札のローマ字ガイド。打ち始めてから表示します。 */
+  guideParts: GuidePart[];
+  /** ガイド全体のキー数。進み具合の計算に使います。 */
+  guideLength: number;
   /** ミスの表示を出すか。 */
   showMiss: boolean;
   /** 直前の判定結果。 */
@@ -34,61 +25,32 @@ type Props = {
   matchCount: number;
 };
 
-/**
- * いま打っている下の句を、漢字とルビで並べます。
- * 打ち終えた音までを金色にし、どこまで進んだかを見出しでも分かるようにします。
- */
-function Phrase({ units, doneKana }: { units: LowerUnit[]; doneKana: number }) {
-  /** いま何音目まで打ち終えたか。 */
-  let counted = 0;
-  return (
-    <ruby className="karuta-answer-poem" aria-label={units.map(unit => unit.kana).join('')}>
-      {units.map((unit, index) => {
-        const done = counted < doneKana;
-        counted += unit.kana.length;
-        return (
-          <span key={index} className={done ? 'is-done' : undefined}>
-            <ruby>
-              {unit.text}
-              {unit.text !== unit.kana && <rt>{unit.kana}</rt>}
-            </ruby>
-          </span>
-        );
-      })}
-    </ruby>
-  );
-}
-
 /** 下の句を打つ欄。 */
-export function KarutaAnswer(props: Props) {
-  const { typed, nextKeys, hintOn, progress, showMiss, judgement, matchCount, lowerUnits, doneKana } = props;
+export function KarutaAnswer({ typed, guideParts, guideLength, showMiss, judgement, matchCount }: Props) {
+  /** 進み具合（%）。ガイド全体のうち、打ち終えた割合です。 */
+  const progress = guideLength > 0 ? Math.min(100, Math.round(typed.length / guideLength * 100)) : 0;
+
   return (
     <div className="karuta-answer">
+      {/* 見出しと進み具合 */}
       <div className="karuta-answer-head">
-        {/* 打っている間は、どの下の句を打っているかを漢字で出します */}
-        {lowerUnits.length > 0 ? (
-          <Phrase units={lowerUnits} doneKana={doneKana} />
-        ) : (
-          <span>
-            {matchCount > 1
-              ? `下の句を打つ（候補 ${matchCount} 枚）`
-              : '下の句を打つ'}
-          </span>
-        )}
+        <span>
+          {matchCount > 1
+            ? `下の句を打つ（候補 ${matchCount} 枚）`
+            : '下の句を打つ'}
+        </span>
         <span>{progress}%</span>
       </div>
 
-      {/* 打った文字。候補が絞られていく様子は盤面の色で分かります */}
-      <span className={'karuta-typed' + (showMiss ? ' is-miss' : '')}>
-        {typed || <span className="karuta-typed-empty">下の句をローマ字で打ってください</span>}
-      </span>
+      {/* 打つべき文字（ローマ字）。打ち始めてから、続きを出します */}
+      {typed
+        ? <ReadingLane parts={guideParts} typed={typed} showMiss={showMiss} />
+        : <p className="karuta-answer-wait">下の句をローマ字で打ってください</p>}
 
-      {/* ヒント。Enter を押している間だけ、次の1音を出します */}
-      <p className={'karuta-hint' + (hintOn ? ' is-on' : '')}>
-        {hintOn
-          ? <>次の1音：<b>{nextKeys || '—'}</b></>
-          : <><kbd>Enter</kbd> で次の1音のヒント</>}
-      </p>
+      {/* 進み具合を示す細いバー。他のモードと同じ形にしています */}
+      <div className="typing-track">
+        <span style={{ width: progress + '%' }} />
+      </div>
 
       {/* 判定の表示 */}
       {judgement === 'correct' && <p className="karuta-judge correct">正解！ 札を取れました</p>}

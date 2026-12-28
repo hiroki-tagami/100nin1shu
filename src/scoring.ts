@@ -5,8 +5,11 @@
 
 import {
   cleanBonusRate,
+  missPenaltyRate,
   pointsPerExcessSecond,
+  speedBonusBaseKpm,
   speedBonusCapKpm,
+  speedBonusMaxRate,
   speedWindowMs,
   timeBonusCeiling,
 } from './game-rules';
@@ -47,17 +50,33 @@ export function windowKpm(count: number, elapsedMs: number) {
 
 /**
  * 速度加点を計算します。
- * 100正打/分で基本点の10%、250正打/分で上限の25%です。
+ *
+ * 200正打/分で基本点の50%、400正打/分以上で上限の100%です。
+ * 速く打つほど大きく伸びるよう、基準の速さに対して直線的に増やしています。
  */
 export function speedPointsFor(basePoints: number, kpm: number) {
   /** 加点の上限を超えないようにした速度。 */
   const capped = Math.min(kpm, speedBonusCapKpm);
-  return Math.round(basePoints * capped / 1000);
+  /** 速度の割合（0〜1）。基準の速さで 0.5、上限で 1 になります。 */
+  const ratio = Math.min(speedBonusMaxRate, capped / speedBonusBaseKpm * 0.5);
+  return Math.round(basePoints * ratio);
 }
 
-/** ノーミスでクリアしたときの加点を計算します（基本点の20%）。 */
+/** ノーミスでクリアしたときの加点を計算します（基本点の40%）。 */
 export function cleanPointsFor(basePoints: number) {
   return basePoints * cleanBonusRate;
+}
+
+/**
+ * ミス率による減点の倍率を返します（missPenaltyRate〜1）。
+ *
+ * ミス率 0% で 1倍、50% で 0.3倍です。
+ * 速度が同じなら、ミスが少ないほうが高得点になるようにするための係数です。
+ */
+export function accuracyRate(missRatePercent: number) {
+  /** 0〜1に直したミス率。 */
+  const rate = Math.min(1, Math.max(0, missRatePercent / 100));
+  return 1 - rate * (1 - missPenaltyRate);
 }
 
 /** 時間延長を配分した結果。 */

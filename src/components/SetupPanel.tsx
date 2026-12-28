@@ -12,8 +12,8 @@ import {
   timeChoices,
   verseModes,
 } from '../game-rules';
-import { karutaCardChoices, karutaDisplayModes, karutaReadSpeeds, karutaTimeChoices } from '../game-rules';
-import type { Competition, KarutaDisplayMode, KarutaReadSpeed, VerseMode } from '../game-rules';
+import { karutaCardChoices, karutaCardSizes, karutaDisplayModes, karutaReadSpeeds, karutaTimeChoices } from '../game-rules';
+import type { Competition, KarutaCardSize, KarutaDisplayMode, KarutaReadSpeed, VerseMode } from '../game-rules';
 
 /** 競技を選ぶタイル（100首モード／枚数指定／固定時間）。 */
 function CompetitionPicker({ value, onChange }: {
@@ -192,10 +192,13 @@ type Props = {
   karutaSpeed: KarutaReadSpeed;
   /** 競技かるたモード：盤面の描き方。 */
   karutaDisplay: KarutaDisplayMode;
+  /** 競技かるたモード：札の大きさ。 */
+  karutaCardSize: KarutaCardSize;
   onChangeKarutaCards: (value: number) => void;
   onChangeKarutaSeconds: (value: number) => void;
   onChangeKarutaSpeed: (value: KarutaReadSpeed) => void;
   onChangeKarutaDisplay: (value: KarutaDisplayMode) => void;
+  onChangeKarutaCardSize: (value: KarutaCardSize) => void;
   onToggleSoundOpen: () => void;
   onToggleSound: () => void;
   onToggleMusic: () => void;
@@ -278,6 +281,12 @@ export function SetupPanel(props: Props) {
             <legend>札の見た目</legend>
             <ChoicePicker name="karutaDisplay" options={karutaDisplayModes.map(item => ({ value: item.key, label: item.label }))}
                           value={props.karutaDisplay} onChange={props.onChangeKarutaDisplay} />
+          </fieldset>
+
+          <fieldset>
+            <legend>札の大きさ</legend>
+            <ChoicePicker name="karutaCardSize" options={karutaCardSizes.map(item => ({ value: item.key, label: item.label }))}
+                          value={props.karutaCardSize} onChange={props.onChangeKarutaCardSize} />
           </fieldset>
 
           {/* 音の設定。かるた以外は条件の隣、かるたは最後に横幅いっぱいで置きます */}

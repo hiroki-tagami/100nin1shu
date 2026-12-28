@@ -16,11 +16,11 @@ import {
   karutaJudgeHoldMs, karutaMistakeHoldMs, karutaPointsPerCard, karutaPointsPerSecond, speedWindowMs,
 } from './game-rules';
 import type { KarutaReadSpeed } from './game-rules';
-import { drawCards, lowerReadingOf, lowerUnitsOf, poemReadUnits, readingOrder } from './karuta-reader';
+import { drawCards, lowerReadingOf, poemReadUnits, readingOrder } from './karuta-reader';
 import type { LowerUnit, ReaderUnit } from './karuta-reader';
 import { allPoems } from './poem-text';
 import { compileReading, completedKana } from './roman-guide';
-import { typingMetrics, windowKpm } from './scoring';
+import { accuracyRate, speedPointsFor, typingMetrics, windowKpm } from './scoring';
 import { playKeySound } from './sounds';
 import type { GuidePart, Screen } from './types';
 
@@ -131,12 +131,6 @@ export function useKaruta(options: Options) {
   const [correctKeys, setCorrectKeys] = useState(0);
   /** ミスの表示を出すか。 */
   const [showMiss, setShowMiss] = useState(false);
-  /**
-   * 次に打つ1音のローマ字（ヒント）を出すか。
-   * 競技かるたでは「読まれた歌の下の句を自分で見つける」ことが遊びなので、
-   * お手本は最初から出しません。Enter を押したときだけ、次の1音を出します。
-   */
-  const [hintOn, setHintOn] = useState(false);
   /** プレイ中の経過時間（秒）。 */
   const [liveSeconds, setLiveSeconds] = useState(0);
   /** 残り時間（秒）。 */
@@ -201,25 +195,12 @@ export function useKaruta(options: Options) {
    * 「し」の途中（s まで打った）など、打ちかけの音は残りのキーを返します。
    */
   /**
-   * いま打っている札の下の句（漢字と読み）。
-   * 「下の句を打つ」の見出しに、ルビ付きで出すために使います。
+   * いま打っている札のローマ字ガイド。
+   * 打ち始めてから出すので、まだ何も打っていないときは使いません。
    */
-  const activeLowerUnits = useMemo(
-    () => (active ? lowerUnitsOf(active.no) : []),
-    [active?.no],
-  );
-  /** いま打っている札で、打ち終えた音の数。見出しの色分けに使います。 */
-  const activeDoneKana = active ? active.doneKana : 0;
-
-  const nextKeys = useMemo(() => {
-    if (!active) return '';
-    let rest = typed.length;
-    for (const part of active.guide) {
-      if (rest < part.keys.length) return part.keys.slice(rest);
-      rest -= part.keys.length;
-    }
-    return '';
-  }, [active, typed]);
+  const activeGuide = active ? active.guide : [];
+  /** ガイド全体のキー数。進み具合の計算に使います。 */
+  const activeGuideLength = active ? active.keys.length : 0;
 
   // --- 読唱の実行 ---------------------------------------------------------
   // 読唱が終わったら、タイマーを止めて「読み終わった」状態にします。
@@ -294,7 +275,6 @@ export function useKaruta(options: Options) {
     typedRef.current = '';
     setTyped('');
     setShowMiss(false);
-    setHintOn(false);
   }
 
   /** 記録をすべて消して初期状態に戻します。 */
@@ -360,6 +340,16 @@ export function useKaruta(options: Options) {
     startReading(nextNo);
   }
 
+  /**
+   * いまの入力速度（正打/分）。
+   * 直近の打鍵から求めます。得点の速度加点に使います。
+   */
+  function currentKpm(now: number) {
+    /** 直近の5秒間に打った回数。 */
+    const count = recentKeys.current.filter(time => time > now - speedWindowMs).length;
+    return windowKpm(count, now - startedAt.current);
+  }
+
   /** ミスしたときに盤面を左右に小さく揺らします。 */
   function shakeBoard() {
     missShake.current?.cancel();
@@ -414,9 +404,17 @@ export function useKaruta(options: Options) {
 
     // 1枚取るごとに基本点が入り、早く取り切るほど残り時間ボーナスが増えます。
     const remainingSeconds = Math.max(0, Math.ceil((deadline.current - now) / 1000));
+    /*
+     * 1枚取るごとの点。
+     * 速く正確に取るほど高くなるよう、入力速度とミス率で補正します。
+     * 競技かるたは「読まれた札を探す」のが主眼なので、基本点に加点する形にしています。
+     */
     const cardPoints = karutaPointsPerCard * cardNos.length;
+    const speedBonus = speedPointsFor(cardPoints, currentKpm(now));
+    const accuracy = accuracyRate(Number(typingMetrics(correctKeys, mistakes, (now - startedAt.current) / 1000).missRate));
     const timeBonus = nextRemaining.length === 0 ? remainingSeconds * karutaPointsPerSecond : 0;
-    setScore(previous => previous + cardPoints + timeBonus);
+    setScore(previous => previous
+      + Math.round((cardPoints + speedBonus) * accuracy) + timeBonus);
     setJudgement('correct');
     clearTyping();
 
@@ -485,12 +483,6 @@ export function useKaruta(options: Options) {
       event.preventDefault();
       clearTyping();
       setJudgement(null);
-      return;
-    }
-    // Enter は「次の1音」のヒントを出します。押しっぱなしで切り替わらないよう repeat を除きます。
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      if (!event.repeat) setHintOn(on => !on);
       return;
     }
     // Space は採点やスクロールの原因になるので受け付けません。
@@ -569,11 +561,6 @@ export function useKaruta(options: Options) {
     ? recentKeys.current.filter(time => time > speedNow - speedWindowMs).length
     : 0;
   const speedKpm = Math.round(windowKpm(recentCount, speedNow - startedAt.current));
-  /** 正解に近づいた割合（%）。打ったキーがガイド全体の何割かを表します。 */
-  const progress = active && active.keys.length > 0
-    ? Math.min(100, Math.round(typed.length / active.keys.length * 100))
-    : 0;
-
   return {
     // 盤面
     cards, remaining, taken,
@@ -581,7 +568,7 @@ export function useKaruta(options: Options) {
     readUnits, readFinished, readProgress, readingNo,
     // 入力
     typed, judgement, showMiss,
-    matches, nextKeys, hintOn, progress, activeLowerUnits, activeDoneKana,
+    matches, activeGuide, activeGuideLength,
     // 成績
     done: taken.length, mistakes, correctKeys, measured, peakKpm, speedKpm,
     liveSeconds, left, elapsed, score,

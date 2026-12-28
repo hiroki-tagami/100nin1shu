@@ -28,8 +28,8 @@ import { usePresence } from './use-presence';
 import { describeRound } from './round-setup';
 import { useKaruta } from './use-karuta';
 import { useAudio } from './use-audio';
-import { karutaCardChoices, karutaDefaultDisplay, karutaDefaultReadSpeed, karutaDefaultSeconds, karutaDisplayModes, karutaReadSpeeds, karutaTimeChoices } from './game-rules';
-import type { KarutaDisplayMode, KarutaReadSpeed } from './game-rules';
+import { karutaCardChoices, karutaCardSizes, karutaDefaultCardSize, karutaDefaultDisplay, karutaDefaultReadSpeed, karutaDefaultSeconds, karutaDisplayModes, karutaReadSpeeds, karutaTimeChoices } from './game-rules';
+import type { KarutaCardSize, KarutaDisplayMode, KarutaReadSpeed } from './game-rules';
 import { useRankingSubmission } from './use-ranking-submission';
 import { useRound } from './use-round';
 import { HomeScreen } from './components/HomeScreen';
@@ -150,6 +150,9 @@ export function App() {
   /** 競技かるたモードの盤面の描き方。 */
   const [karutaDisplay, setKarutaDisplay] = useStoredSetting<KarutaDisplayMode>(
     'karutaDisplay', karutaDefaultDisplay, oneOf(karutaDisplayModes.map(item => item.key)));
+  /** 競技かるたモードの札の大きさ。 */
+  const [karutaCardSize, setKarutaCardSize] = useStoredSetting<KarutaCardSize>(
+    'karutaCardSize', karutaDefaultCardSize, oneOf(karutaCardSizes.map(item => item.key)));
   /** プレイ中に開く音の設定パネルが開いているか。 */
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -410,10 +413,12 @@ export function App() {
                 onChangeFixedSeconds={setFixedSeconds}
                 karutaCards={karutaCards} karutaSeconds={karutaSeconds}
                 karutaSpeed={karutaSpeed} karutaDisplay={karutaDisplay}
+                karutaCardSize={karutaCardSize}
                 onChangeKarutaCards={value => { round.resetRound(); karutaRound.resetRound(); setKarutaCards(value); }}
                 onChangeKarutaSeconds={value => { karutaRound.resetRound(); setKarutaSeconds(value); }}
                 onChangeKarutaSpeed={setKarutaSpeed}
                 onChangeKarutaDisplay={setKarutaDisplay}
+                onChangeKarutaCardSize={setKarutaCardSize}
                 onToggleSoundOpen={() => setSettingsOpen(open => !open)}
                 onToggleSound={audio.toggleSound}
                 onToggleMusic={audio.toggleMusic}
@@ -469,6 +474,7 @@ export function App() {
                   <KarutaBoard
                     cards={karutaRound.cards}
                     display={karutaDisplay}
+                    cardSize={karutaCardSize}
                     takenNos={karutaRound.taken}
                     matchedNos={karutaRound.matches.map(match => match.no)}
                     doneKanaOf={no => karutaRound.matches.find(match => match.no === no)?.doneKana ?? 0}
@@ -484,11 +490,8 @@ export function App() {
                   {/* 読まれた下の句を打つ欄。札を選ぶ操作はなく、最初から打てます */}
                   <KarutaAnswer
                     typed={karutaRound.typed}
-                    lowerUnits={karutaRound.activeLowerUnits}
-                    doneKana={karutaRound.activeDoneKana}
-                    nextKeys={karutaRound.nextKeys}
-                    hintOn={karutaRound.hintOn}
-                    progress={karutaRound.progress}
+                    guideParts={karutaRound.activeGuide}
+                    guideLength={karutaRound.activeGuideLength}
                     showMiss={karutaRound.showMiss}
                     judgement={karutaRound.judgement}
                     matchCount={karutaRound.matches.length}

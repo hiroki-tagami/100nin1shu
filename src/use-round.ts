@@ -19,7 +19,7 @@ import type { VerseMode } from './game-rules';
 import { acquireCardImage, cardArtwork } from './poem-cards';
 import { alignPoem, allPoems, poemReading, upperReadingLength } from './poem-text';
 import { compileReading, completedKana } from './roman-guide';
-import { allocateTimeBonus, cleanPointsFor, speedPointsFor, typingMetrics, windowKpm } from './scoring';
+import { accuracyRate, allocateTimeBonus, cleanPointsFor, speedPointsFor, typingMetrics, windowKpm } from './scoring';
 import { shufflePoems } from './round-setup';
 import type { RoundSetup } from './round-setup';
 import { cheer, playKeySound, playTimeBonusSound } from './sounds';
@@ -477,10 +477,15 @@ export function useRound(options: Options) {
     const secondsOnCard = (now - cardStartedAt.current) / 1000;
     const { kpm } = typingMetrics(cardCorrectKeys.current, 0, secondsOnCard);
 
-    // 100正打/分なら基本点の10％、250正打/分で上限の25％。点数は整数に丸めます。
+    // 速いほど加点し、ミスが多いほど減点します。
     const speedPoints = speedPointsFor(basePoints, kpm);
     const cleanPoints = clean ? cleanPointsFor(basePoints) : 0;
-    return { points: basePoints + cleanPoints + speedPoints, speedPoints };
+
+    // この札でのミス率。速く打ててもミスが多いと点が伸びません。
+    const { missRate } = typingMetrics(cardCorrectKeys.current, missedThisPoem.current ? 1 : 0, secondsOnCard);
+    const rate = accuracyRate(Number(missRate));
+    const points = Math.round((basePoints + cleanPoints + speedPoints) * rate);
+    return { points, speedPoints };
   }
 
   /** 次の札へ進みます。山札を使い切ったら作り直します。 */

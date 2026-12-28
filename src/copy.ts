@@ -27,7 +27,7 @@ export function scoringHelpText(options: {
   const { mode, level, extendTime, bothHalves } = options;
   const base = baseExplanation(mode, level);
   const clean = cleanExplanation(mode);
-  const speed = '入力速度でも加点。100正打/分で基本点の10%、最大25%まで。';
+  const speed = '入力速度でも加点。200正打/分で基本点の50%、最大100%まで。ミス率が高いほど減点。';
 
   if (!extendTime) return [base, clean, speed].join(' ');
   return [base, clean, speed, extensionExplanation(mode, level, bothHalves)].join(' ');
@@ -39,8 +39,8 @@ function baseExplanation(mode: VerseMode, level: Level) {
 }
 
 function cleanExplanation(mode: VerseMode) {
-  if (mode === 'recall') return '上下の句ともにミスがなければ、それぞれ20%加点。';
-  return 'ノーミスならさらに基本点の20%を加点。';
+  if (mode === 'recall') return '上下の句ともにミスがなければ、それぞれ40%加点。';
+  return 'ノーミスならさらに基本点の40%を加点。';
 }
 
 /** 100首モードの時間延長ルール。 */

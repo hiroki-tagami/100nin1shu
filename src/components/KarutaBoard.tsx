@@ -8,7 +8,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { KarutaFuda } from './KarutaFuda';
-import type { KarutaDisplayMode } from '../game-rules';
+import { karutaCardScale } from '../game-rules';
+import type { KarutaCardSize, KarutaDisplayMode } from '../game-rules';
 import type { LowerUnit } from '../karuta-reader';
 import type { Poem } from '../poem-text';
 
@@ -17,6 +18,8 @@ type Props = {
   cards: Poem[];
   /** 盤面の描き方。 */
   display: KarutaDisplayMode;
+  /** 札の大きさ（小さめ・標準・大きめ）。 */
+  cardSize: KarutaCardSize;
   /** すでに取った札の番号。 */
   takenNos: number[];
   /** いまの入力に合っている札の番号。 */
@@ -62,9 +65,13 @@ const CARD_RATIO = 74 / 53;
  * まだ描かれていないときは、おおよその値で見積もります。
  */
 function heightBelowBoard() {
-  /** 盤面の下に置く要素と、その間隔の目安。 */
+  /**
+   * 盤面の下に置く要素と、その間隔の目安。
+   * 入力欄は打ち始めると下の句とローマ字ガイドが増えて高くなるため、
+   * 増えたあとの高さで見積もります（足りないと画面からはみ出します）。
+   */
   const parts: [selector: string, fallback: number][] = [
-    ['.karuta-answer', 160],
+    ['.karuta-answer', 250],
     ['.play-board > .board-stats', 34],
     ['footer', 40],
   ];
@@ -84,14 +91,20 @@ function heightBelowBoard() {
  * 「その段数で最大の札を作ったとき、縦横ともに収まるか」を確かめ、
  * いちばん大きく表示できる段数を選びます。
  */
-/** 札1枚の幅の下限・上限。小さすぎると読めず、大きすぎると画面に収まりません。 */
-const CARD_MIN_WIDTH = 34;
+/**
+ * 札1枚の幅の下限・上限。
+ *
+ * 下限は「文字が読める大きさ」で決めています。以前は34pxまで縮めていましたが、
+ * 25枚を1画面に収めようとすると 1枚が指先ほどの大きさになり、読めませんでした。
+ * 下限に届かないときは、画面に収まらなくても折り返して読めることを優先します。
+ */
+const CARD_MIN_WIDTH = 58;
 const CARD_MAX_WIDTH = 150;
 
 export function layoutBoard(count: number, width: number, height: number) {
   let best = { rows: 1, columns: count, cardWidth: 0, cardHeight: 0 };
 
-  for (let rows = 1; rows <= Math.min(5, count); rows++) {
+  for (let rows = 1; rows <= Math.min(8, count); rows++) {
     const columns = Math.ceil(count / rows);
     // 一段に並ぶ枚数と段数から、札1枚の幅を決めます。
     // 上限を先に掛けておかないと、実際には大きくならない段を「大きい」と
@@ -165,7 +178,7 @@ function ReaderPanel({ readUnits, readFinished, readProgress, readingNo, mistake
 
 /** 競技かるたモードの盤面全体。 */
 export function KarutaBoard(props: Props) {
-  const { cards, display, takenNos, matchedNos, doneKanaOf, idleBoard } = props;
+  const { cards, display, cardSize, takenNos, matchedNos, doneKanaOf, idleBoard } = props;
   const fieldRef = useRef<HTMLDivElement>(null);
   /** 画面の高さに合わせた段数。描画してから実測して決めます。 */
   const [rowCount, setRowCount] = useState(3);
@@ -186,9 +199,10 @@ export function KarutaBoard(props: Props) {
       const top = rect.top;
       const height = Math.max(180, window.innerHeight - top - heightBelowBoard());
       const width = Math.max(160, Math.min(rect.width || window.innerWidth, 1120) - 24);
+      const scale = karutaCardScale(cardSize);
       const layout = layoutBoard(cards.length, width, height);
       setRowCount(layout.rows);
-      setCardWidth(layout.cardWidth);
+      setCardWidth(layout.cardWidth * scale);
 
       /*
        * 段数が決まると、札の高さが変わって盤面の下の要素が上下に動きます。
@@ -197,18 +211,18 @@ export function KarutaBoard(props: Props) {
        */
       requestAnimationFrame(() => {
         const refitHeight = Math.max(180,
-          window.innerHeight - element.getBoundingClientRect().top - heightBelowBoard() - 6);
+          window.innerHeight - element.getBoundingClientRect().top - heightBelowBoard() - 14);
         const next = layoutBoard(cards.length, width, refitHeight);
         if (next.rows === layout.rows && next.cardWidth === layout.cardWidth) return;
         setRowCount(next.rows);
-        setCardWidth(next.cardWidth);
+        setCardWidth(next.cardWidth * scale);
       });
     }
 
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [cards.length]);
+  }, [cards.length, cardSize]);
 
   const rowSizes = splitIntoRows(cards.length, rowCount);
   /** 一段に並ぶ最大枚数。1枚の幅の計算に使います。 */

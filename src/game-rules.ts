@@ -141,8 +141,35 @@ export const karutaDisplayModes = [
 /** 盤面の描き方のキー。 */
 export type KarutaDisplayMode = (typeof karutaDisplayModes)[number]['key'];
 
-/** 盤面の描き方の初期値。画像を使わないので一番軽く、初回表示も速いです。 */
+/**
+ * 盤面の描き方の初期値。
+ * テキスト＋札は実際の取り札に一番近く、歌を探しやすいので既定にしています。
+ */
 export const karutaDefaultDisplay: KarutaDisplayMode = 'tategaki';
+
+/**
+ * 札の大きさの選択肢。
+ *
+ * 画面に収まる大きさは枚数と画面の高さで決まりますが、
+ * 「もっと大きく読みたい」「なるべく多く一度に見たい」という好みがあるため、
+ * 全体の倍率として選べるようにしています。
+ */
+export const karutaCardSizes = [
+  { key: 'small', label: '小さめ', scale: 0.82 },
+  { key: 'normal', label: '標準', scale: 1 },
+  { key: 'large', label: '大きめ', scale: 1.2 },
+] as const;
+
+/** 札の大きさのキー。 */
+export type KarutaCardSize = (typeof karutaCardSizes)[number]['key'];
+
+/** 札の大きさの初期値。 */
+export const karutaDefaultCardSize: KarutaCardSize = 'normal';
+
+/** 札の大きさの倍率を取り出します。 */
+export function karutaCardScale(size: KarutaCardSize) {
+  return karutaCardSizes.find(item => item.key === size)?.scale ?? 1;
+}
 
 /** ランキングの絞り込みに使う難易度の短い名前とアイコン。 */
 export const modeMeta: Record<VerseMode, { short: string; icon: string }> = {
@@ -186,11 +213,27 @@ export const maxSpeedSeconds = 3;
 /** 連続ノーミスで増やせる延長の最大秒数。 */
 export const maxStreakBonus = 3;
 
-/** 速度加点の上限（1分あたりの正打数）。 */
-export const speedBonusCapKpm = 250;
+/**
+ * 速度加点の基準（1分あたりの正打数）。
+ * この速さで基本点の50%が加算されます。
+ */
+export const speedBonusBaseKpm = 200;
 
-/** ノーミスでクリアしたときの加点割合（基本点の20%）。 */
-export const cleanBonusRate = 1 / 5;
+/** 速度加点の上限（1分あたりの正打数）。 */
+export const speedBonusCapKpm = 400;
+
+/** 速度加点の最大割合（基本点の100%）。 */
+export const speedBonusMaxRate = 1;
+
+/** ノーミスでクリアしたときの加点割合（基本点の40%）。 */
+export const cleanBonusRate = 2 / 5;
+
+/**
+ * ミス率による減点の強さ。
+ * ミス率50%で この割合（0.7）まで得点が下がります。
+ * 速く打ててもミスが多いと伸びないようにするためです。
+ */
+export const missPenaltyRate = 0.7;
 
 /** 公開する名前の最大文字数。 */
 export const nameMaxLength = 12;
