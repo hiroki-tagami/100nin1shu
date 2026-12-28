@@ -17,6 +17,12 @@ function rankingUrl() {
   return new URL(rankingEndpoint, window.location.href);
 }
 
+/** 参加人数APIのURLを作ります（ランキングAPIと同じホストの /api/presence）。 */
+function presenceUrl() {
+  const url = new URL('/api/presence', rankingUrl());
+  return url;
+}
+
 /** サーバーへの通信をまとめて行います。 */
 async function requestRanking(url: URL, init: RequestInit = {}): Promise<RecordRow[]> {
   const response = await fetch(url, {
@@ -67,6 +73,32 @@ export function submitRanking(payload: Record<string, unknown>) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+}
+
+// --- 参加人数（サーバー） -------------------------------------------------
+
+/**
+ * いま遊んでいる人数を取得します。
+ * client を渡すと「自分も参加中」として記録し、そのうえで人数を返します。
+ */
+export async function fetchPresence(client?: string): Promise<number> {
+  const response = await fetch(presenceUrl(), {
+    method: client ? 'POST' : 'GET',
+    headers: client ? { 'Content-Type': 'application/json' } : undefined,
+    body: client ? JSON.stringify({ client }) : undefined,
+    credentials: 'omit',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(rankingTimeoutMs),
+  });
+  if (!response.ok) throw new Error('参加人数を取得できません');
+
+  const data: unknown = await response.json();
+  if (!data || typeof data !== 'object') throw new Error('参加人数の応答が不正です');
+  const online = (data as { online?: unknown }).online;
+  if (typeof online !== 'number' || !Number.isFinite(online)) {
+    throw new Error('参加人数の応答が不正です');
+  }
+  return online;
 }
 
 // --- この端末の記録（localStorage） ---------------------------------------

@@ -188,33 +188,30 @@ export function SetupPanel(props: Props) {
         </p>
       )}
 
-      {/* 競技と難易度は、設定画面でだけ選べます */}
+      {/* 競技を選んだら、すぐ下でその競技の条件（持ち時間・枚数）を決められるようにしています */}
       {!playing && <CompetitionPicker value={competition} onChange={props.onChangeCompetition} />}
+
+      {/* 選んだ競技によって、聞くことが変わります */}
+      {!playing && (
+        // key に競技名を入れると、競技を変えたときに選択肢が作り直されます
+        <fieldset key={competition} className="competition-detail">
+          <legend>{isClassic ? '持ち時間' : isTarget ? '目標枚数' : '制限時間'}</legend>
+          {isClassic
+            ? <TokenPicker name="duration" unit="秒" value={props.seconds}
+                           options={[...classicDurations, 0]}
+                           onChange={props.onChangeSeconds} />
+            : <TokenPicker name="limit" value={isTarget ? props.cardTarget : props.fixedSeconds}
+                           options={isTarget ? cardChoices : timeChoices}
+                           unit={isTarget ? '枚' : '秒'}
+                           onChange={isTarget ? props.onChangeCardTarget : props.onChangeFixedSeconds} />}
+        </fieldset>
+      )}
+
+      {/* 難易度（出題する句の範囲）は、競技の条件のあとに選びます */}
       {!playing && <CoursePicker value={mode} onChange={props.onChangeMode} />}
 
-      {/* 持ち時間・枚数・音の設定をまとめた行 */}
+      {/* 音の設定をまとめた行 */}
       <div className={playing ? undefined : 'menu-controls'}>
-        {/* 100首モードでは「持ち時間」を選びます */}
-        {!playing && isClassic && (
-          <fieldset>
-            <legend>持ち時間</legend>
-            <TokenPicker name="duration" unit="秒" value={props.seconds}
-                         options={[...classicDurations, 0]}
-                         onChange={props.onChangeSeconds} />
-          </fieldset>
-        )}
-
-        {/* それ以外の競技では「目標枚数」か「制限時間」を選びます */}
-        {!playing && !isClassic && (
-          <fieldset key={competition}>
-            <legend>{isTarget ? '目標枚数' : '制限時間'}</legend>
-            <TokenPicker name="limit" value={isTarget ? props.cardTarget : props.fixedSeconds}
-                         options={isTarget ? cardChoices : timeChoices}
-                         unit={isTarget ? '枚' : '秒'}
-                         onChange={isTarget ? props.onChangeCardTarget : props.onChangeFixedSeconds} />
-          </fieldset>
-        )}
-
         {/* プレイ中は歯車ボタンで音の設定を開閉します */}
         {playing && (
           <button type="button" className="gear-toggle" aria-label="音の設定" title="音の設定"

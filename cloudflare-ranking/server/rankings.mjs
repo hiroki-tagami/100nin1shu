@@ -17,7 +17,10 @@ db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
     mistakes INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting);
-  CREATE INDEX IF NOT EXISTS score_global ON records(score DESC);`);
+  CREATE INDEX IF NOT EXISTS score_global ON records(score DESC);
+  CREATE TABLE IF NOT EXISTS presence (
+    client TEXT PRIMARY KEY, last_seen INTEGER NOT NULL
+  );`);
 // 既存 DB に mistakes / correct 列がない場合は追加する。
 try { db.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE records ADD COLUMN correct INTEGER NOT NULL DEFAULT 0'); } catch {}
@@ -28,6 +31,9 @@ try {
     SET mistakes = date, correct = mistakes, date = correct
     WHERE correct > 1000000000000 AND date < 1000000`);
 } catch {}
+
+// 参加中の人数を数えるときの有効期間。最後の通信からこの時間を過ぎたら退室とみなす。
+const presenceTtlMs = 60_000;
 
 const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,150,300,600] };
 const modes = ['upper','lower','full','split','recall'];
@@ -55,6 +61,26 @@ function board(competition, mode, limit, allowAll) {
   return [competition, mode, limit];
 }
 function filter(value, list) { return value && list.includes(value) ? value : undefined; }
+/**
+ * 「いま遊んでいる」ことを記録し、参加中の人数を返します。
+ * client がなければ人数を数えるだけです。
+ */
+function updatePresence(client) {
+  const now = Date.now();
+  db.prepare('DELETE FROM presence WHERE last_seen < ?').run(now - presenceTtlMs);
+  if (client) {
+    db.prepare(`INSERT INTO presence (client, last_seen) VALUES (?, ?)
+      ON CONFLICT(client) DO UPDATE SET last_seen = excluded.last_seen`).run(client, now);
+  }
+  const row = db.prepare('SELECT COUNT(*) AS online FROM presence').get();
+  return { online: Number(row?.online ?? 0) };
+}
+/** 本文からクライアントIDを取り出します。 */
+function readPresence(body) {
+  const client = body?.client;
+  if (typeof client !== 'string' || !/^[0-9a-f]{16}$/.test(client)) fail(400, 'クライアントIDが不正です');
+  return client;
+}
 function integer(n, max) { return Number.isSafeInteger(n) && n >= 0 && n <= max; }
 function buildGlobal(whereParts) {
   const conditions = [];
@@ -109,7 +135,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Vary','Origin');
   try {
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname !== '/api/rankings') fail(404, 'APIが見つかりません');
+    if (!['/api/rankings', '/api/presence'].includes(url.pathname)) fail(404, 'APIが見つかりません');
     const origin = req.headers.origin;
     if (origin && !origins.has(origin)) fail(403, '公開元の設定を確認してください');
     if (origin) res.setHeader('Access-Control-Allow-Origin',origin);
@@ -118,6 +144,13 @@ const server = http.createServer(async (req, res) => {
       res.setHeader('Access-Control-Allow-Headers','Content-Type');
       res.writeHead(204); res.end(); return;
     }
+    // 参加人数の窓口。GET は人数の確認だけ、POST は「いま遊んでいる」の記録です。
+    if (url.pathname === '/api/presence') {
+      const client = req.method === 'POST' ? readPresence(await jsonBody(req)) : undefined;
+      res.end(JSON.stringify(updatePresence(client)));
+      return;
+    }
+
     let rows;
     if (req.method === 'GET') {
       const query = url.searchParams;

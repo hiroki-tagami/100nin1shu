@@ -4,7 +4,7 @@
 // 絞り込みの状態はこの画面の中だけで持ち、ゲームの設定は変更しません。
 
 import { useMemo, useState } from 'react';
-import { cardChoices, rankingTopCount, resultTopCount, timeChoices } from '../game-rules';
+import { cardChoices, competitionMeta, rankingTopCount, resultTopCount, timeChoices } from '../game-rules';
 import type { Competition, VerseMode } from '../game-rules';
 import { allPoems } from '../poem-text';
 import { competitionKey, rankingKey, readLocalRankings } from '../ranking-client';
@@ -25,6 +25,15 @@ function Heading({ title }: { title: string }) {
       <span className="ranking-icon" aria-hidden="true">♛</span>
     </div>
   );
+}
+
+/**
+ * ランキングの見出しを決めます。
+ * 競技を選んでいなければ「総合ランキング」、選んでいればその競技名を出します。
+ */
+function rankingTitle(competition: Competition | '') {
+  if (!competition) return '総合ランキング';
+  return competitionMeta[competition].short + 'ランキング';
 }
 
 /** 「みんなの記録」と「この端末の記録」を切り替える選択。 */
@@ -60,7 +69,7 @@ function SharedRankingView({ onToggleArchive }: {
 
   return (
     <article id="ranking" className="ranking-card">
-      <Heading title="総合ランキング" />
+      <Heading title={rankingTitle(filters.competition as Competition | '')} />
       <div className="rank-filters global-filters">
         <ArchiveToggle archive={false} onChange={onToggleArchive} />
         <FilterChips label="競技" options={competitionOptions()} value={filters.competition} onChange={selectCompetition} />
@@ -141,7 +150,7 @@ function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, in
 
   return (
     <article id="ranking" className="ranking-card">
-      <Heading title="ランキング" />
+      <Heading title={rankingTitle(competition)} />
       <div className="rank-filters">
         <ArchiveToggle archive onChange={onToggleArchive} />
         <FilterChips label="競技" options={competitionOptions()} value={competition}

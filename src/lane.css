@@ -5,6 +5,8 @@
   .menu-key-hint { margin:0 0 10px; color:#e4dbbf; font-size:12px; line-height:1.6; }
   .karuta-menu fieldset:focus-within legend { color:#ffe19c; }
   .karuta-menu .competition-picker { margin-bottom:15px; }
+  /* 競技のすぐ下に置く条件（持ち時間・枚数） */
+  .karuta-menu .competition-detail { margin-bottom:16px; }
   .ranking-card .rank-row { height:auto; min-height:48px; row-gap:2px; padding-block:6px; }
   .result-ranking { min-width:0; border:1px solid #827653; border-radius:4px; padding:12px 16px; background:#20302a; }
   .result-ranking h3 { margin:0; font:650 clamp(19px,2.2vw,27px)/1.3 serif; color:#f3e6c7; }
@@ -30,12 +32,14 @@
   .rank-speeds div { display:flex; align-items:baseline; gap:5px; }
   .rank-speeds dt { color:#a8b8ae; }
   .rank-speeds dd { margin:0; color:#e2dfcf; font-variant-numeric:tabular-nums; }
-  .rank-table .rank-thead { display:grid; grid-template-columns:50px 1fr 90px 1.2fr 90px 70px; gap:8px; align-items:center;
+  .rank-table .rank-thead { display:grid; grid-template-columns:44px 1fr 84px 66px 1.15fr 80px 62px; gap:8px; align-items:center;
     padding:8px 10px; color:#9aaba4; font:10px 'DM Mono',monospace; letter-spacing:.05em; border-bottom:1px solid #45534a; }
-  .rank-table .rank-row { grid-template-columns:50px 1fr 90px 1.2fr 90px 70px; min-height:44px; padding:8px 10px; font-size:12px; }
+  .rank-table .rank-row { grid-template-columns:44px 1fr 84px 66px 1.15fr 80px 62px; min-height:44px; padding:8px 10px; font-size:12px; }
   .rank-table .rank-row .rank-mode { color:#c3cbbf; font-size:11px; }
   .rank-table .rank-row b { font:14px 'DM Mono'; color:#f0d8a3; }
   .rank-table .rank-row .rank-detail { color:#a8b8ae; }
+  .rank-table .rank-cards { color:#e4dcc4; }
+  .rank-table .rank-cards small { color:#9aa79f; font-size:10px; }
   .rank-filters { display:flex; flex-wrap:wrap; gap:14px; margin:16px 0; align-items:end; }
   .rank-filters label { display:grid; gap:5px; color:#ebd9b3; font:600 13px/1.5 serif; }
   .rank-filters select,.rank-filters input { min-width:0; border:1px solid #aa9168; border-radius:4px;
@@ -71,8 +75,9 @@
     .rank-table .rank-row strong { grid-column:2; grid-row:1; }
     .rank-table .rank-row b { grid-column:3; grid-row:1; text-align:right; }
     .rank-table .rank-row .rank-mode { grid-column:2 / 4; grid-row:2; }
-    .rank-table .rank-row .rank-detail:nth-of-type(1) { grid-column:2; grid-row:3; }
-    .rank-table .rank-row .rank-detail:nth-of-type(2) { grid-column:3; grid-row:3; text-align:right; }
+    /* 3行目：完走枚数・速度・ミス率を横に並べます */
+    .rank-table .rank-cards { grid-column:2; grid-row:3; }
+    .rank-table .rank-row .rank-detail:nth-of-type(3) { grid-column:3; grid-row:3; text-align:right; }
     .rank-filters { flex-direction:column; align-items:stretch; }
     .chip-row { gap:8px; }
   }

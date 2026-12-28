@@ -24,6 +24,7 @@ import type { Competition, VerseMode } from './game-rules';
 import { oneOf, useStoredSetting } from './hooks';
 import { loadPlayerName, savePlayerName } from './local-store';
 import { handleMenuKey } from './keyboard';
+import { usePresence } from './use-presence';
 import { describeRound } from './round-setup';
 import { useAudio } from './use-audio';
 import { useRankingSubmission } from './use-ranking-submission';
@@ -47,7 +48,7 @@ import type { Screen } from './types';
  * 画面の上部に出るヘッダー（ロゴとメニュー）です。
  * プレイ中だけは「中断してトップへ」に切り替わります。
  */
-function TopBar({ screen, playing, onNavigate, onQuit }: {
+function TopBar({ screen, playing, onNavigate, onQuit, online }: {
   /** いま表示している画面。メニューの強調表示に使います。 */
   screen: Screen;
   /** プレイ中かどうか。true なら中断ボタンを出します。 */
@@ -56,6 +57,8 @@ function TopBar({ screen, playing, onNavigate, onQuit }: {
   onNavigate: (screen: Screen) => void;
   /** 「中断してトップへ」が押されたときの動き。 */
   onQuit: () => void;
+  /** いま参加している人数。まだ分からなければ null です。 */
+  online: number | null;
 }) {
   // メニューに並べる項目。左が画面の名前、右が画面に出る文字です。
   const pages = [
@@ -77,15 +80,24 @@ function TopBar({ screen, playing, onNavigate, onQuit }: {
         </span>
       </button>
 
-      {/* ナビゲーション。プレイ中かどうかで中身を切り替えます。 */}
-      <nav aria-label="メニュー">
-        {playing
-          ? <button onClick={onQuit}>中断してトップへ</button>
-          : pages.map(([page, label]) => (
-              <button key={page} aria-current={screen === page ? 'page' : undefined}
-                      onClick={() => onNavigate(page)}>{label}</button>
-            ))}
-      </nav>
+      {/* 右側：参加人数とメニュー */}
+      <div className="topbar-side">
+        {/* いま遊んでいる人の数。読み上げソフトにも伝えます */}
+        <span className="online-badge" role="status" aria-live="polite">
+          <i className="online-dot" aria-hidden="true" />
+          <strong>{online ?? '—'}</strong>人 参加中
+        </span>
+
+        {/* ナビゲーション。プレイ中かどうかで中身を切り替えます。 */}
+        <nav aria-label="メニュー">
+          {playing
+            ? <button onClick={onQuit}>中断してトップへ</button>
+            : pages.map(([page, label]) => (
+                <button key={page} aria-current={screen === page ? 'page' : undefined}
+                        onClick={() => onNavigate(page)}>{label}</button>
+              ))}
+        </nav>
+      </div>
     </header>
   );
 }
@@ -131,6 +143,9 @@ export function App() {
   // フックは、その中で状態（state）と処理をひとまとめにした再利用できる部品です。
 
   /** 効果音・BGM・応援音声のオンオフと、音を鳴らす準備。 */
+  /** いま参加している人数（サーバーへ定期的に知らせて受け取ります）。 */
+  const online = usePresence();
+
   const audio = useAudio(playing);
   /** 設定値から決まる、今回のプレイ条件（制限時間や枚数など）。 */
   const setup = describeRound({ competition, mode, seconds, cardTarget, fixedSeconds });
@@ -307,7 +322,7 @@ export function App() {
     // tabIndex={-1} は「プログラムからフォーカスできる」という意味です。
     <main className={'shell screen-' + screen} ref={screenRoot} tabIndex={-1}>
       {/* ヘッダー：ロゴとメニュー */}
-      <TopBar screen={screen} playing={playing}
+      <TopBar screen={screen} playing={playing} online={online}
               onNavigate={setScreen} onQuit={returnToMenu} />
 
       {/* 画面1：トップ。大きな歌の札と開始ボタンを表示します。 */}

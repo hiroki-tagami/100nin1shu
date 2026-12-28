@@ -13,6 +13,8 @@ const order = `ORDER BY completed DESC, CASE WHEN competition = 'target' OR
   score DESC, date ASC, id ASC LIMIT 10`;
 // 総合ランキング用：スコアのみでソート。
 const globalOrder = 'ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 100';
+// 参加中の人数を数えるときの有効期間。最後の通信からこの時間を過ぎたら退室とみなす。
+const presenceTtlMs = 60_000;
 
 class InputError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -59,6 +61,25 @@ async function readRecord(request) {
   return { row, group, owner };
 }
 
+/** 参加中の人数を数えるための通信から、クライアントIDを取り出します。 */
+async function readPresence(request) {
+  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
+    // 本文なしの GET 相当として扱う（名乗りなしで人数だけ知りたい場合）。
+    return undefined;
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    throw new InputError(400, 'JSONが不正です');
+  }
+  const client = body?.client;
+  if (typeof client !== 'string' || !/^[0-9a-f]{16}$/.test(client)) {
+    throw new InputError(400, 'クライアントIDが不正です');
+  }
+  return client;
+}
+
 export class Rankings extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -71,6 +92,10 @@ export class Rankings extends DurableObject {
     )`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS score_global ON records(score DESC)');
+    // いま遊んでいる人を数えるための表。記録とは別に、最後に通信した時刻だけを持ちます。
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS presence (
+      client TEXT PRIMARY KEY, last_seen INTEGER NOT NULL
+    )`);
     this.migrateColumns();
   }
   migrateColumns() {
@@ -106,6 +131,29 @@ export class Rankings extends DurableObject {
     const where = parts.length ? 'WHERE ' + parts.join(' AND ') : '';
     return this.sql.exec(`SELECT ${fields} FROM records ${where} ${globalOrder}`, ...params).toArray();
   }
+  /**
+   * 「いま遊んでいる」ことを記録し、参加中の人数を返します。
+   * 一定時間（presenceTtlMs）通信がない人は退室したものとして数えません。
+   */
+  presence(client) {
+    const now = Date.now();
+    this.removeStalePresence(now);
+    if (client) {
+      // 同じ人の通信は時刻だけ更新します（人数を二重に数えないため）。
+      this.sql.exec(`INSERT INTO presence (client, last_seen) VALUES (?, ?)
+        ON CONFLICT(client) DO UPDATE SET last_seen = excluded.last_seen`, client, now);
+    }
+    return this.online();
+  }
+  /** 有効期間を過ぎた参加者を消します。 */
+  removeStalePresence(now) {
+    this.sql.exec('DELETE FROM presence WHERE last_seen < ?', now - presenceTtlMs);
+  }
+  /** 参加中の人数を返します。 */
+  online() {
+    const rows = this.sql.exec('SELECT COUNT(*) AS online FROM presence').toArray();
+    return { online: Number(rows[0]?.online ?? 0) };
+  }
   record({row, group, owner}) {
     return this.ctx.storage.transactionSync(() => {
       const old = this.sql.exec('SELECT owner, competition, mode, setting FROM records WHERE id=?', row.id).toArray()[0];
@@ -127,6 +175,12 @@ export class Rankings extends DurableObject {
   }
   async fetch(request) {
     try {
+      const path = new URL(request.url).pathname;
+      // 参加人数の窓口。GET は人数の確認だけ、POST は「いま遊んでいる」の記録です。
+      if (path === '/api/presence') {
+        const client = request.method === 'POST' ? await readPresence(request) : undefined;
+        return Response.json(this.presence(client));
+      }
       if (request.method === 'POST') return Response.json(this.record(await readRecord(request)));
       const q = new URL(request.url).searchParams;
       const view = q.get('view');
@@ -149,7 +203,10 @@ export class Rankings extends DurableObject {
 export default {
   async fetch(request, env) {
     const headers = new Headers({ 'Cache-Control': 'no-store', 'Vary': 'Origin' });
-    if (new URL(request.url).pathname !== '/api/rankings') return new Response('Not found', {status: 404, headers});
+    const path = new URL(request.url).pathname;
+    if (!['/api/rankings', '/api/presence'].includes(path)) {
+      return new Response('Not found', {status: 404, headers});
+    }
     const origin = request.headers.get('Origin');
     if (origin && origin !== env.GAME_ORIGIN) return new Response('Origin not allowed', {status: 403, headers});
     if (origin) headers.set('Access-Control-Allow-Origin', origin);

@@ -17,7 +17,7 @@ type Props = {
 
 /**
  * 表の1行ぶんの表示。
- * 順位・名前・スコア・プレイモード・速度・ミス率の順に並びます。
+ * 順位・名前・スコア・完走枚数・プレイモード・速度・ミス率の順に並びます。
  */
 function RankingRow({ row, index, current }: {
   /** この行の記録。 */
@@ -41,6 +41,10 @@ function RankingRow({ row, index, current }: {
       </strong>
 
       <b>{row.score.toLocaleString()}<small> pt</small></b>
+
+      {/* 完走した枚数。固定時間チャレンジでは「何枚打てたか」が成績そのものです */}
+      <span className="rank-detail rank-cards">{row.completed}<small> 枚</small></span>
+
       <span className="rank-mode">{formatModeLabel(row)}</span>
       <span className="rank-detail">{formatSpeed(row)} <small>打/分</small></span>
       {/* ミス率は「正打＋ミス」から計算します（古い記録は「—」） */}
@@ -78,7 +82,7 @@ export function RankingTable({ rows, currentId }: Props) {
     <div ref={listRef} className="rank-list rank-table" aria-live={currentId ? 'off' : 'polite'}>
       {/* 表の見出し行。画面の読み上げでは各列の意味を伝えるので、ここは装飾扱いです */}
       <div className="rank-thead" aria-hidden="true">
-        <span>順位</span><span>名前</span><span>スコア</span>
+        <span>順位</span><span>名前</span><span>スコア</span><span>完走枚数</span>
         <span>プレイモード</span><span>速度</span><span>ミス率</span>
       </div>
       {/* 記録があれば1行ずつ並べ、なければ「まだありません」を出します */}
