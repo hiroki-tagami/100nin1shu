@@ -41,7 +41,12 @@ function ArchiveToggle({ archive, onChange }: { archive: boolean; onChange: (arc
 
 // --- みんなの記録 ---------------------------------------------------------
 
-function SharedRankingView({ onToggleArchive }: { onToggleArchive: (archive: boolean) => void }) {
+/** みんなの記録（サーバー）のランキング画面。 */
+function SharedRankingView({ onToggleArchive }: {
+  /** 保存先の切り替え。 */
+  onToggleArchive: (archive: boolean) => void;
+}) {
+  /** 絞り込み条件。初期状態は「すべて」です。 */
   const [filters, setFilters] = useState<RankingFilters>({ competition: '', mode: '', limit: null });
 
   // 競技を選び直したら、設定の絞り込みは解除します。
@@ -72,7 +77,10 @@ function SharedRankingView({ onToggleArchive }: { onToggleArchive: (archive: boo
 
 // --- この端末の記録 -------------------------------------------------------
 
-/** 保存先キーの一覧から、記録のある「枚数・秒数」を取り出します。 */
+/**
+ * 保存先キーの一覧から、記録がある「枚数・秒数」を取り出します。
+ * 以前のプレイで使った設定だけを、絞り込みの候補に出せます。
+ */
 function recordedLimits(mode: VerseMode, competition: Competition, unit: string, max: number) {
   const prefix = rankingKey(mode) + '-' + competition + '-';
   const values: number[] = [];
@@ -100,13 +108,20 @@ function resolveLimit(limit: number, presets: readonly number[], pastLimits: num
 }
 
 function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, initialCards }: {
+  /** 保存先の切り替え。 */
   onToggleArchive: (archive: boolean) => void;
+  /** 最初に選んでおく競技（いまの設定）。 */
   initialCompetition: Competition;
+  /** 最初に選んでおく難易度（いまの設定）。 */
   initialMode: VerseMode;
+  /** 最初に選んでおく枚数（いまの設定）。 */
   initialCards: number;
 }) {
+  /** 選ばれている競技。 */
   const [competition, setCompetition] = useState<Competition>(initialCompetition);
+  /** 選ばれている難易度。 */
   const [mode, setMode] = useState<VerseMode>(initialMode);
+  /** 選ばれている枚数・秒数。 */
   const [limit, setLimit] = useState(initialCards);
 
   const isClassic = competition === 'hundred';
@@ -153,11 +168,19 @@ function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, in
 
 // --- 画面本体 -------------------------------------------------------------
 
+/**
+ * ランキング画面。
+ * 「みんなの記録」と「この端末の記録」を切り替えて表示します。
+ */
 export function RankingScreen({ initialCompetition, initialMode, initialCards }: {
+  /** 最初に選んでおく競技。 */
   initialCompetition: Competition;
+  /** 最初に選んでおく難易度。 */
   initialMode: VerseMode;
+  /** 最初に選んでおく枚数。 */
   initialCards: number;
 }) {
+  /** この端末の記録を表示しているか。false ならみんなの記録です。 */
   const [archive, setArchive] = useState(false);
 
   if (archive) {

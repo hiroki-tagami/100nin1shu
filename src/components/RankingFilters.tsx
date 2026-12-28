@@ -7,7 +7,15 @@ import { competitionMeta, modeMeta, verseModes } from '../game-rules';
 import type { Competition, VerseMode } from '../game-rules';
 import { competitionKeys } from '../game-rules';
 
-type Option<T extends string> = { value: T | ''; label: string; icon: string };
+/** 選択肢1つぶんの情報。value が空文字なら「すべて」を表します。 */
+type Option<T extends string> = {
+  /** 選択されたときに使う値。 */
+  value: T | '';
+  /** 画面に出す文字。 */
+  label: string;
+  /** アイコン用のCSSクラス名。 */
+  icon: string;
+};
 
 /** 「すべて」を先頭に置いた選択肢を作ります。 */
 function withAll<T extends string>(items: Option<T>[]): Option<T>[] {
@@ -32,15 +40,21 @@ export function modeOptions(): Option<VerseMode>[] {
   })));
 }
 
-/** 1つの選択肢を描く部品。 */
+/** 1つの選択肢（アイコン付きのカード）を描く部品。 */
 function Chip({ name, option, checked, onSelect }: {
+  /** ラジオボタンのグループ名。 */
   name: string;
+  /** この選択肢の情報。 */
   option: Option<string>;
+  /** いま選ばれているか。 */
   checked: boolean;
+  /** 選ばれたときに知らせる関数。 */
   onSelect: (value: string) => void;
 }) {
+  // アイコンがある選択肢だけ、アイコン用のクラスを足します。
   const bodyClass = option.icon ? 'chip-body ' + option.icon : 'chip-body';
   return (
+    // label で囲むと、カードのどこを押しても選べます
     <label className="filter-chip">
       <input type="radio" name={name} value={option.value} checked={checked}
              onChange={() => onSelect(option.value)} />
@@ -49,11 +63,15 @@ function Chip({ name, option, checked, onSelect }: {
   );
 }
 
-/** 横並びの選択肢グループ。 */
+/** 横並びの選択肢グループ（競技・難易度の絞り込み）。 */
 export function FilterChips({ label, options, value, onChange }: {
+  /** グループの見出し（「競技」など）。 */
   label: string;
+  /** 並べる選択肢。 */
   options: Option<string>[];
+  /** いま選ばれている値。 */
   value: string;
+  /** 選ばれたときに知らせる関数。 */
   onChange: (value: string) => void;
 }) {
   return (
@@ -74,10 +92,14 @@ export function FilterChips({ label, options, value, onChange }: {
  * 100首なら秒。
  */
 export function SettingFilter({ competition, value, onChange }: {
+  /** 選ばれている競技。空なら何も表示しません。 */
   competition: Competition | '';
+  /** 選ばれている枚数・秒数。null は「すべて」です。 */
   value: number | null;
+  /** 選ばれたときに知らせる関数。 */
   onChange: (value: number | null) => void;
 }) {
+  // 競技が決まっていないと、どの設定を出せばよいか分からないので何も出しません。
   if (!competition) return null;
 
   const meta = competitionMeta[competition];
