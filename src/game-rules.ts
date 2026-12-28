@@ -122,6 +122,17 @@ export const karutaOpeningPoem =
 export const karutaPointsPerCard = 100;
 
 /**
+ * 札の見た目ごとの、点数の倍率。
+ *
+ * 文字が読める「テキスト＋札」より、絵だけを頼りに探す「札のみ」のほうが
+ * 難しいため、高い倍率にしています。同じ速さ・正確さなら、
+ * 札のみのほうが1.5倍の点になります。
+ */
+export function karutaDisplayScoreRate(display: KarutaDisplayMode) {
+  return display === 'fuda' ? 1.5 : 1;
+}
+
+/**
  * 競技かるたモードの残り時間ボーナス。
  * 早く取り切るほど高得点になるよう、残り1秒あたりの点数を決めています。
  */

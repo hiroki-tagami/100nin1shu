@@ -187,6 +187,7 @@ export function App() {
     cardCount: karutaCards,
     roundSeconds: karutaSeconds,
     readSpeed: karutaSpeed,
+    display: karutaDisplay,
     soundOn: audio.soundOn,
     audioRef: audio.audioRef,
     boardRef,

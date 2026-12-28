@@ -13,9 +13,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import {
-  karutaJudgeHoldMs, karutaMistakeHoldMs, karutaPointsPerCard, karutaPointsPerSecond, speedWindowMs,
+  karutaDisplayScoreRate, karutaJudgeHoldMs, karutaMistakeHoldMs,
+  karutaPointsPerCard, karutaPointsPerSecond, speedWindowMs,
 } from './game-rules';
-import type { KarutaReadSpeed } from './game-rules';
+import type { KarutaDisplayMode, KarutaReadSpeed } from './game-rules';
 import { drawCards, lowerReadingOf, lowerUnitsOf, poemReadUnits, readingOrder } from './karuta-reader';
 import type { LowerUnit, ReaderUnit } from './karuta-reader';
 import { allPoems } from './poem-text';
@@ -36,6 +37,8 @@ type Options = {
   roundSeconds: number;
   /** 読唱の速さ。 */
   readSpeed: KarutaReadSpeed;
+  /** 札の見た目。絵だけのほうが難しいため、点数に倍率を掛けます。 */
+  display: KarutaDisplayMode;
   /** 効果音を鳴らすか。 */
   soundOn: boolean;
   /** 音を出すための AudioContext。 */
@@ -80,7 +83,7 @@ function matchCard(no: number, reading: string, input: string): KarutaMatch | nu
 
 /** 競技かるたモードの状態と操作を返します。 */
 export function useKaruta(options: Options) {
-  const { screen, setScreen, cardCount, roundSeconds, readSpeed, soundOn, audioRef, boardRef } = options;
+  const { screen, setScreen, cardCount, roundSeconds, readSpeed, display, soundOn, audioRef, boardRef } = options;
   /** このモードが有効か（ほかの競技を選んでいるときは false）。 */
   const enabled = options.enabled !== false;
   const playing = screen === 'play' && enabled;
@@ -422,9 +425,11 @@ export function useKaruta(options: Options) {
     const cardPoints = karutaPointsPerCard * cardNos.length;
     const speedBonus = speedPointsFor(cardPoints, currentKpm(now));
     const accuracy = accuracyRate(Number(typingMetrics(correctKeys, mistakes, (now - startedAt.current) / 1000).missRate));
+    // 絵だけを頼りに探す「札のみ」は難しいので、見た目に応じた倍率を掛けます。
+    const displayRate = karutaDisplayScoreRate(display);
     const timeBonus = nextRemaining.length === 0 ? remainingSeconds * karutaPointsPerSecond : 0;
     setScore(previous => previous
-      + Math.round((cardPoints + speedBonus) * accuracy) + timeBonus);
+      + Math.round((cardPoints + speedBonus) * accuracy * displayRate) + timeBonus);
     setJudgement('correct');
     clearTyping();
 
