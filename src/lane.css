@@ -395,6 +395,17 @@
     background:repeating-linear-gradient(0deg,#ffffff03 0 1px,transparent 1px 4px),#233631;
     box-shadow:inset 0 0 22px #0b1619aa,0 12px 24px #0002; scroll-margin-top:12px; }
   .karuta-menu fieldset { border:0; margin:0; padding:0; min-width:0; }
+  /*
+   * 設定画面の見出しの右端に置く音の設定。
+   * 見出しの行の中で右寄せにし、見出しの文字と同じ高さにそろえます。
+   */
+  .game-head > .sound-options { display:flex; align-items:center; gap:12px; }
+  .game-head > .sound-options h3 { margin:0; color:#9fb0a6; font:600 12px/1.4 'Shippori Mincho',serif; letter-spacing:.1em; }
+  .game-head > .sound-options .sound-buttons { display:flex; flex-wrap:wrap; gap:6px; }
+  @media (max-width:620px) {
+    .game-head > .sound-options { flex-direction:column; align-items:flex-start; gap:6px; }
+  }
+
   .karuta-menu legend,.sound-options h3 { margin:0 0 10px; padding:0; color:#eadab8;
     font:600 15px/1.5 'Shippori Mincho',serif; letter-spacing:.1em; }
   /* 難易度5枚＋練習1枚の6枚を、狭い画面では折り返して並べます */
@@ -423,14 +434,6 @@
   .picture-recall { background:radial-gradient(circle at 66% 32%,#263448 0 11px,transparent 12px),
     radial-gradient(circle at 61% 38%,#ead2a2 0 14px,transparent 15px),
     linear-gradient(166deg,transparent 65%,#454457 66% 78%,#222d38 79%),#263448; }
-  /* 札を覚える練習のタイル。ほかの難易度と役割が違うので、帯の色を変えて区別します。 */
-  .picture-drill { background:radial-gradient(circle at 50% 42%,#f6e3b6 0 13px,transparent 14px),
-    linear-gradient(180deg,transparent 30%,#3f5f55 31% 33%,transparent 34% 60%,#3f5f55 61% 63%,transparent 64%),
-    radial-gradient(circle at 24% 78%,#2c4a44 0 8px,transparent 9px),
-    radial-gradient(circle at 76% 22%,#2c4a44 0 7px,transparent 8px),#87a596; }
-  .course-card.is-drill { border-color:#8a6b3f; }
-  .course-card.is-drill small { color:#7a5a2e; }
-
   /* 練習モードの「決まり字だけ」の表示。大きく出して、続きは自分で思い出します。 */
   .drill-kimariji { position:relative; display:grid; justify-items:center; gap:4px; padding:10px 0; }
   .drill-kimariji-text { font:700 clamp(30px,5vw,46px)/1.25 'Shippori Mincho',serif;
@@ -637,6 +640,19 @@
       linear-gradient(#b3382c,#b3382c) 29.0% 83% / 5% 26%,
       linear-gradient(#b3382c,#b3382c) 66.0% 83% / 5% 26%;
     background-repeat:no-repeat; }
+  /*
+   * 札を覚える練習の絵。
+   * 練習は「札そのものを覚える」遊びなので、決まり字が書かれた札を1枚だけ描きます。
+   * 難易度タイルの picture-drill と同じ意匠で、色だけ競技の並びに合わせています。
+   */
+  .art-drill { background:linear-gradient(140deg,#9fb7a5,#587c6b); }
+  .art-drill i { position:relative; width:26px; height:32px; border-radius:1px; transform:rotate(-7deg);
+    background:linear-gradient(#f6e5bb,#e8d5ac); box-shadow:0 1px 0 #2f4a3e,0 3px 6px #0003; }
+  /* 札の上の決まり字（赤い墨の一文字）と、その下に続く本文の細い線 */
+  .art-drill i::before { content:''; position:absolute; left:7px; top:5px; width:12px; height:11px;
+    background:#a64939; border-radius:1px; }
+  .art-drill i::after { content:''; position:absolute; left:5px; right:5px; top:20px; bottom:5px;
+    background:repeating-linear-gradient(#6d8375 0 1.5px,transparent 1.5px 4px); }
 
   .screen-play .karuta-menu.compact { position:relative; justify-self:end; border:0; padding:0; background:none; z-index:3; }
   .gear-toggle { display:grid; place-items:center; width:38px; height:36px; border:1px solid #9b8860; border-radius:6px;
@@ -1011,6 +1027,20 @@
   .shell .steps p { font-size:14px; line-height:1.8; }
   .shell .scoring-guide h3 { font-size:19px; }
   .shell .scoring-guide dl { font-size:14px; line-height:1.8; grid-template-columns:170px 1fr; }
+  /*
+   * 競技ごとの遊び方。見出しは設定画面の競技タイルと同じ絵（contest-art）を
+   * 使うので、どの競技の説明かが見た目で分かります。
+   */
+  .shell .competition-guide { margin-top:28px; padding-top:18px; border-top:1px solid #2e3c37; }
+  .shell .competition-guide h3 { font:15px 'Shippori Mincho',serif; margin:0 0 14px; }
+  .shell .competition-guide dl { margin:0; display:grid; gap:14px; }
+  .shell .competition-guide dt { display:flex; align-items:center; gap:10px;
+    color:#d3ad6b; font-family:'Shippori Mincho',serif; font-size:15px; }
+  .shell .competition-guide dt strong { font-weight:600; }
+  .shell .competition-guide dd { margin:6px 0 0; font-size:13px; line-height:1.8; color:#8d9b93; }
+  .shell .competition-guide dd p { margin:0 0 6px; }
+  .shell .competition-guide dd ul { margin:0; padding-left:1.2em; }
+  .shell .competition-guide dd li { margin:2px 0; }
   .shell .ranking-heading h2 { font-size:clamp(22px,2.6vw,30px); }
   .shell .rank-filters legend,.shell .rank-filters label { font-size:15px; }
   .shell .rank-filters select,.shell .rank-filters input { font-size:15px; }
@@ -1094,6 +1124,10 @@
   @media (max-width:620px) {
     .shell .hero-copy > p { font-size:15px; }
     .shell .scoring-guide dl { font-size:13px; grid-template-columns:1fr; gap:6px 0; }
+    /* 競技の見出しは、絵と名前が1行に収まる範囲で一段小さくします */
+    .shell .competition-guide dt { font-size:14px; }
+    .shell .competition-guide dt .contest-art { width:44px; height:32px; }
+    .shell .competition-guide dd { font-size:12px; }
     .shell .setup-start p { font-size:14px; }
     .shell .chip-body { font-size:14px; }
     /*

@@ -96,6 +96,14 @@ export const competitions = {
   target: '枚数指定タイムアタック',
   fixed: '固定時間チャレンジ',
   karuta: '競技かるたモード',
+  /**
+   * 札を覚える練習。
+   *
+   * ほかの4つが「採点して順位を競う競技」なのに対し、これは覚えるための遊び方です。
+   * 時間を競わず、点数もつかず、ランキングにも載りません。
+   * 独立した選び方にしているのは、練習のあいだは難易度（句の見え方）を選ばないためです。
+   */
+  drill: '札を覚える練習',
 };
 
 /** 競技のキー（'hundred' など）。competitions から自動で作られます。 */
@@ -110,6 +118,8 @@ export const competitionMeta = {
   target: { short: '枚数', unit: '枚', values: [10, 25, 50, 75, 100], icon: 'art-target' },
   fixed: { short: '固定時間', unit: '秒', values: [30, 60, 150, 300, 600], icon: 'art-fixed' },
   karuta: { short: '競技かるた', unit: '枚', values: [5, 10, 15, 25], icon: 'art-karuta' },
+  // 練習は順位を競わないので、ランキングの絞り込みには出しません（形だけ揃えています）。
+  drill: { short: '練習', unit: '枚', values: [10, 20, 25, 50, 100], icon: 'art-drill' },
 } as const;
 
 // --- 競技かるたモードのルール ---------------------------------------------

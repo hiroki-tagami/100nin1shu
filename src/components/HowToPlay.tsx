@@ -2,6 +2,96 @@
 //
 // 文章だけを返す部品にして、画面の組み立て（App）から切り離しています。
 
+import { competitions } from '../game-rules';
+import type { Competition } from '../game-rules';
+
+/**
+ * 競技ごとの説明。
+ *
+ * 見出しの絵は、競技を選ぶタイルと同じ絵（contest-art / art-○○）を使います。
+ * 設定画面のタイルと見た目がそろうので、どれの説明かがすぐ分かります。
+ */
+const competitionGuides: { key: Competition; summary: string; points: string[] }[] = [
+  {
+    key: 'hundred',
+    summary: '100首を、決められた持ち時間でどこまで打ち切れるかを競います。',
+    points: [
+      '持ち時間は30秒・60秒・90秒、または時間無制限から選べます。',
+      '句をノーミスで打ち切ると、残り時間が延びます。長く打ち続けられるほど有利です。',
+      '時間無制限は採点なしの練習になります。',
+    ],
+  },
+  {
+    key: 'target',
+    summary: '決めた枚数を打ち切るまでのタイムを競います。',
+    points: [
+      '10枚・25枚・50枚・75枚・100枚から選べます。',
+      '最後の1枚を打ち切った瞬間のタイムが成績です。',
+      '枚数が少ないほど1枚あたりの価値が高くなるので、短い枚数でも油断できません。',
+    ],
+  },
+  {
+    key: 'fixed',
+    summary: '決められた秒数のあいだに、何枚打てるかを競います。',
+    points: [
+      '30秒・60秒・150秒・300秒・600秒から選べます。',
+      '100首を使い切ったら、山札を入れ替えて続きます。',
+      '制限時間が短いほど1枚あたりの点数が上がります。',
+    ],
+  },
+  {
+    key: 'karuta',
+    summary: '実際の競技かるたに近い遊び方です。読まれた札を、盤面から探して取ります。',
+    points: [
+      '読手が上の句を一文字ずつ読みます。読み終わりを待たずに打てます。',
+      '下の句が同じ字で始まる札は、どちらも反応します。1枚に絞れるまで下の句は表示されません。',
+      '読まれた札ではない札を最後まで打つと「お手つき」です。残り時間が2秒減り、点数も大きく下がります。',
+      '「札のみ」は絵だけを頼りに探すぶん難しく、点数が1.5倍になります。',
+    ],
+  },
+  {
+    key: 'drill',
+    summary: '札を覚えるための練習です。決まり字だけを見せて、一首を最後まで打ちます。',
+    points: [
+      '決まり字とは、その札をほかの99枚と区別できる最短の先頭部分です。「す」だけで分かる札もあれば、「わたのはらや」まで聞かないと分からない札もあります。',
+      '1字で分かる札が8枚、2字が42枚、3字が36枚、4〜6字が14枚です。短い札から覚えるのが効率的です。',
+      '間違えた札は端末に記録され、次に「苦手から」を選ぶと先に出ます。',
+      '採点はなく、ランキングにも載りません。',
+    ],
+  },
+];
+
+/** 競技ごとの説明。見出しの絵は設定画面のタイルと同じデザインです。 */
+function CompetitionGuide() {
+  return (
+    <div className="competition-guide">
+      <h3>競技ごとの遊び方</h3>
+      <dl>
+        {competitionGuides.map(guide => (
+          <div key={guide.key} className="guide-block">
+            {/* 設定画面のタイルと同じ絵を使って、どの競技の説明かを分かるようにします */}
+            <dt>
+              <span className={'contest-art art-' + guide.key} aria-hidden="true"><i /></span>
+              <strong>{guideTitle(guide.key)}</strong>
+            </dt>
+            <dd>
+              <p>{guide.summary}</p>
+              <ul>
+                {guide.points.map(point => <li key={point}>{point}</li>)}
+              </ul>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/** 競技の見出しに出す名前。設定画面のタイルと同じ名前を使います。 */
+function guideTitle(key: Competition) {
+  return competitions[key];
+}
+
 /** 点数の決まりをまとめた部分。 */
 function ScoringGuide() {
   return (
@@ -67,6 +157,7 @@ export function HowToPlay() {
       <h2>遊び方は、かんたん。</h2>
       {/* 3つの手順 → 点数の決まり の順に読めるように並べています */}
       <Steps />
+      <CompetitionGuide />
       <ScoringGuide />
     </article>
   );

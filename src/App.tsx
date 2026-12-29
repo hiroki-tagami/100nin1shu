@@ -25,7 +25,7 @@ import {
   verseModes,       // 難易度キーの一覧
 } from './game-rules';
 import type { Competition, DrillOrder, VerseMode } from './game-rules';
-import { isBoolean, oneOf, useStoredSetting } from './hooks';
+import { oneOf, useStoredSetting } from './hooks';
 import { loadPlayerName, savePlayerName } from './local-store';
 import { handleMenuKey } from './keyboard';
 import { usePresence } from './use-presence';
@@ -47,7 +47,7 @@ import { RankingScreen } from './components/RankingScreen';
 import { ReadingLane } from './components/ReadingLane';
 import { ReadyScreen } from './components/ReadyScreen';
 import { ResultPanel } from './components/ResultPanel';
-import { SetupPanel } from './components/SetupPanel';
+import { SetupPanel, SoundSettings } from './components/SetupPanel';
 import { placementOf, publicName } from './submission';
 import { scoringHelpText } from './copy';
 import type { Screen } from './types';
@@ -156,13 +156,6 @@ export function App() {
   /** 競技かるたモードの札の大きさ。 */
   const [karutaCardSize, setKarutaCardSize] = useStoredSetting<KarutaCardSize>(
     'karutaCardSize', karutaDefaultCardSize, oneOf(karutaCardSizes.map(item => item.key)));
-  /**
-   * 札を覚える練習モードか。
-   *
-   * 採点なし・ランキング対象外です。決まり字だけを見せて続きを打ち、
-   * 覚えていない札（間違えた札）から順に出します。
-   */
-  const [drill, setDrill] = useStoredSetting<boolean>('drill', false, isBoolean);
   /** 練習で出す札の並べ方（苦手から／決まり字が短い順など）。 */
   const [drillOrder, setDrillOrder] = useStoredSetting<DrillOrder>(
     'drillOrder', defaultDrillOrder, oneOf(drillOrders.map(item => item.key)));
@@ -182,22 +175,17 @@ export function App() {
 
   const audio = useAudio(playing);
   /** 設定値から決まる、今回のプレイ条件（制限時間や枚数など）。 */
-  /*
-   * 練習モードは100首モードの遊び方です。
-   * 前回の設定が競技かるたなどでも練習として動くよう、競技を100首に寄せてから組み立てます。
-   */
-  const activeCompetition: Competition = drill ? 'hundred' : competition;
   const setup = describeRound({
-    competition: activeCompetition, mode, seconds, cardTarget, fixedSeconds, drill, drillOrder, drillCards,
+    competition, mode, seconds, cardTarget, fixedSeconds, drillOrder, drillCards,
   });
   /** 競技かるたモードか。画面の作りが根本的に違うので分けて扱います。 */
-  const karuta = activeCompetition === 'karuta';
+  const karuta = competition === 'karuta';
   /** いま選んでいる難易度の詳細（点数・説明文）。 */
   const level = levels[mode];
 
   /** 1回のプレイの進行（入力判定・点数・次の札へ進む処理など）。 */
   const round = useRound({
-    screen, setScreen, setup, mode, enabled: activeCompetition !== 'karuta',
+    screen, setScreen, setup, mode, enabled: competition !== 'karuta',
     soundOn: audio.soundOn, voiceOn: audio.voiceOn,
     audioRef: audio.audioRef, cardRef, boardRef,
   });
@@ -206,7 +194,7 @@ export function App() {
   const karutaRound = useKaruta({
     screen, setScreen,
     // 競技かるたモード以外では止めます（use-round とは表裏の関係です）。
-    enabled: activeCompetition === 'karuta',
+    enabled: competition === 'karuta',
     cardCount: karutaCards,
     roundSeconds: karutaSeconds,
     readSpeed: karutaSpeed,
@@ -235,7 +223,7 @@ export function App() {
   /** 結果をサーバーへ送り、その状態（送信中・成功・失敗）を管理します。 */
   const submission = useRankingSubmission({
     // 競技かるたモードは専用の状態から送ります。
-    finished, endless: karuta ? false : setup.endless, competition: activeCompetition,
+    finished, endless: karuta ? false : setup.endless, competition,
     mode,
     limit: karuta ? karutaCards : setup.rankingLimit,
     done: karuta ? karutaRound.done : round.done,
@@ -442,9 +430,17 @@ export function App() {
       {/* 画面3：設定・プレイ・結果。この3つは同じ枠の中身を切り替えて表示します。 */}
       {(screen === 'settings' || playing || finished) && (
         <section className="game-wrap">
-          {/* 見出し：プレイ中は競技名、結果では「今回の成績」、設定では「設定」 */}
+          {/*
+            見出し：プレイ中は競技名、結果では「今回の成績」、設定では「設定」。
+            設定画面では、右端に音の設定を置きます（画面の上部で切り替えられるように）。
+          */}
           <div className="game-head">
             <div><h2>{playing ? setup.matchLabel : finished ? '今回の成績' : '設定'}</h2></div>
+            {screen === 'settings' && (
+              <SoundSettings soundOn={audio.soundOn} bgmOn={audio.bgmOn} voiceOn={audio.voiceOn}
+                             onToggleSound={audio.toggleSound} onToggleMusic={audio.toggleMusic}
+                             onToggleVoice={audio.toggleVoice} />
+            )}
           </div>
 
           {/* 設定フォーム。結果画面では表示しません。 */}
@@ -470,8 +466,6 @@ export function App() {
                 onChangeKarutaSpeed={setKarutaSpeed}
                 onChangeKarutaDisplay={setKarutaDisplay}
                 onChangeKarutaCardSize={setKarutaCardSize}
-                drill={drill}
-                onToggleDrill={next => { setDrill(next); /* 練習は100首モードの遊び方なので、競技も切り替えます */ if (next) setCompetition('hundred'); }}
                 drillOrder={drillOrder}
                 drillCards={drillCards}
                 onChangeDrillOrder={setDrillOrder}
@@ -689,11 +683,16 @@ export function App() {
                 <p className="setup-help">
                   {karuta
                     ? '読手が上の句を読みます。読み終わりを待たずに打てます。下の句が同じ字で始まる札はどちらも反応し、1枚に絞れるまで下の句は表示されません。'
-                    : level.help}
+                    : setup.drill
+                      ? '本文は見せず、決まり字（その札だと分かる先頭の文字）だけを出します。間違えた札は端末に記録され、次回「苦手から」で先に出ます。'
+                      : level.help}
                 </p>
-                <div className="setup-scoring">
-                  {setupNotes.map(note => <p key={note}>{note}</p>)}
-                </div>
+                {/* 点数の決まりは採点のある競技だけ。練習では出しません（上の説明と重なるため） */}
+                {!setup.drill && (
+                  <div className="setup-scoring">
+                    {setupNotes.map(note => <p key={note}>{note}</p>)}
+                  </div>
+                )}
                 {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」として、この条件のランキングに自動で登録されます。結果画面で名前を変えられます。</p>}
               </div>
             </div>

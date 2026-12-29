@@ -48,15 +48,11 @@ function CompetitionPicker({ value, onChange }: {
 }
 
 /** 難易度を選ぶカード。「初級・上の句のみ」を2行に分けて表示します。 */
-function CoursePicker({ value, onChange, drill, onToggleDrill }: {
+function CoursePicker({ value, onChange }: {
   /** いま選ばれている難易度。 */
   value: VerseMode;
   /** 難易度が選ばれたときに知らせる関数。 */
   onChange: (value: VerseMode) => void;
-  /** 札を覚える練習モードが選ばれているか。 */
-  drill: boolean;
-  /** 練習モードのオン・オフを切り替える関数。 */
-  onToggleDrill: (drill: boolean) => void;
 }) {
   return (
     <fieldset className="course-picker">
@@ -67,8 +63,8 @@ function CoursePicker({ value, onChange, drill, onToggleDrill }: {
           const [rank, title] = levels[key].label.split('・');
           return (
             <label key={key} className="paper-choice">
-              <input type="radio" name="course" value={key} checked={!drill && value === key}
-                     onChange={() => { onToggleDrill(false); onChange(key); }} />
+              <input type="radio" name="course" value={key} checked={value === key}
+                     onChange={() => onChange(key)} />
               <span className="course-card">
                 {/* 難易度ごとの挿絵（CSSの背景で描いています） */}
                 <span aria-hidden="true" className={'card-picture picture-' + key} />
@@ -78,21 +74,6 @@ function CoursePicker({ value, onChange, drill, onToggleDrill }: {
             </label>
           );
         })}
-
-        {/*
-          札を覚える練習。ほかの難易度が「札を覚えている前提」なのに対し、
-          ここは覚えるための入口です。決まり字だけを見せて続きを打ちます。
-          採点はなく、ランキングにも載りません。
-        */}
-        <label className="paper-choice">
-          <input type="radio" name="course" value="drill" checked={drill}
-                 onChange={() => onToggleDrill(true)} />
-          <span className="course-card is-drill">
-            <span aria-hidden="true" className="card-picture picture-drill" />
-            <small>練習</small>
-            <strong>札を覚える</strong>
-          </span>
-        </label>
       </div>
     </fieldset>
   );
@@ -158,8 +139,10 @@ function ChoicePicker<T extends string>({ name, options, value, onChange }: {
 /**
  * 音の設定（効果音・BGM・応援音声）のオンオフ。
  * aria-pressed で「押された状態か」を読み上げソフトにも伝えます。
+ *
+ * 設定画面では「設定」見出しの右端に置きます（画面の上部）。
  */
-function SoundSettings({ soundOn, bgmOn, voiceOn, onToggleSound, onToggleMusic, onToggleVoice }: {
+export function SoundSettings({ soundOn, bgmOn, voiceOn, onToggleSound, onToggleMusic, onToggleVoice }: {
   /** 効果音がオンか。 */
   soundOn: boolean;
   /** BGM がオンか。 */
@@ -202,10 +185,6 @@ type Props = {
   voiceOn: boolean;
   onChangeCompetition: (value: Competition) => void;
   onChangeMode: (value: VerseMode) => void;
-  /** 札を覚える練習モードか。 */
-  drill: boolean;
-  /** 練習モードのオン・オフを切り替える関数。 */
-  onToggleDrill: (drill: boolean) => void;
   /** 練習で出す札の並べ方。 */
   drillOrder: DrillOrder;
   /** 練習で出す札の枚数。 */
@@ -250,6 +229,8 @@ export function SetupPanel(props: Props) {
   const isTarget = competition === 'target';
   /** 競技かるたモードか（専用の設定を出します）。 */
   const isKaruta = competition === 'karuta';
+  /** 札を覚える練習か（時間を競わず、難易度も選びません）。 */
+  const isDrill = competition === 'drill';
 
   return (
     // form は入力欄をまとめる部品です。ここでは画面遷移を防ぐため送信は無効化します。
@@ -261,20 +242,20 @@ export function SetupPanel(props: Props) {
       {/* 設定項目は縦一列に並べず、左右2列に分けて配置します。
           画面が狭いときは CSS 側で1列に戻します。
 
-          どちらも、競技を選ぶタイルのすぐ下に条件（持ち時間・枚数）を置きます。
-          ・100首モードなど  : 条件と出題の札を左右に、音はその下に横幅いっぱい
+          どちらも、競技を選ぶタイルのすぐ下に条件を置きます。
+          ・100首モードなど  : 持ち時間（枚数）と出題の札を左右に、音はその下に横幅いっぱい
+          ・札を覚える練習  : 「練習のしかた」と出題の札を左右に
           ・競技かるたモード: 枚数と持ち時間 → 読唱の速さと札の見た目 → 音（横幅いっぱい） */}
       {!playing && !isKaruta && (
         <div className="menu-grid">
-          {/* 選んだ競技によって、聞くことが変わります。
-              競技を選んだすぐ下に置き、右側には出題の札を並べます。 */}
+          {/* 選んだ競技によって、聞くことが変わります。競技を選んだすぐ下に置きます。 */}
           <fieldset className="competition-detail">
-            <legend>{props.drill ? '練習のしかた' : isClassic ? '持ち時間' : isTarget ? '目標枚数' : '制限時間'}</legend>
+            <legend>{isDrill ? '練習のしかた' : isClassic ? '持ち時間' : isTarget ? '目標枚数' : '制限時間'}</legend>
             {/*
-              練習モードは時間を競わないので、持ち時間の代わりに
+              練習は時間を競わないので、持ち時間の代わりに
               「どの順に出題するか」と「何枚練習するか」を選びます。
             */}
-            {props.drill ? (
+            {isDrill ? (
               <>
                 <ChoicePicker name="drillOrder" options={drillOrders.map(item => ({ value: item.key, label: item.label }))}
                               value={props.drillOrder} onChange={props.onChangeDrillOrder} />
@@ -295,11 +276,11 @@ export function SetupPanel(props: Props) {
                              onChange={isTarget ? props.onChangeCardTarget : props.onChangeFixedSeconds} />}
           </fieldset>
 
-          {/* 難易度（出題する句の範囲） */}
-          <CoursePicker value={mode} onChange={props.onChangeMode}
-                        drill={props.drill} onToggleDrill={props.onToggleDrill} />
-
-          <SoundSettings {...props} />
+          {/*
+            出題の札（難易度）。練習は「一首を最後まで打つ」遊び方なので、
+            句の見え方を選ぶこの欄は出しません。
+          */}
+          {!isDrill && <CoursePicker value={mode} onChange={props.onChangeMode} />}
         </div>
       )}
 
@@ -336,8 +317,6 @@ export function SetupPanel(props: Props) {
                           value={props.karutaCardSize} onChange={props.onChangeKarutaCardSize} />
           </fieldset>
 
-          {/* 音の設定。かるた以外は条件の隣、かるたは最後に横幅いっぱいで置きます */}
-          <SoundSettings {...props} />
         </div>
       )}
 

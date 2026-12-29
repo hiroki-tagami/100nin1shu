@@ -50,22 +50,22 @@ export function describeRound(options: {
   seconds: number;
   cardTarget: number;
   fixedSeconds: number;
-  /** 練習モードか（100首モードの難易度として選びます）。 */
-  drill?: boolean;
   /** 練習で出す札の並べ方。 */
   drillOrder?: DrillOrder;
   /** 練習で出す札の枚数。 */
   drillCards?: number;
 }): RoundSetup {
   const { competition, mode, seconds, cardTarget, fixedSeconds } = options;
-  /** 練習モードか。100首モードでは採点なしの練習として扱います。 */
-  const drill = options.drill === true && competition === 'hundred';
+  /** 練習モードか（競技として選ぶ、独立した遊び方です）。 */
+  const drill = competition === 'drill';
 
   const classic = competition === 'hundred';
   const timeAttack = competition === 'target';
   const fixedTime = competition === 'fixed';
   // 100首モードの「時間無制限」と、札を覚える練習は採点対象外です。
-  const endless = (classic && seconds === 0) || drill;
+  const endless = drill || (classic && seconds === 0);
+  // 練習は時間を競わないので、制限時間も時間延長のルールも持ちません。
+  // 「時間無制限」も時計を持たないので、counter を出すのは制限時間のあるときだけです。
   const countdown = fixedTime || (classic && !endless);
   const extendTime = classic && !endless;
   // 練習は時間を競わないので、時計を持たせません。
@@ -96,7 +96,7 @@ export function describeRound(options: {
     rankingLimit: timeAttack ? cardTarget : roundSeconds,
     matchLabel,
     objective: drill
-      ? '決まり字（札を見分けられる先頭の文字）だけを見せます。続きを打って、札を覚えましょう。採点はありません。'
+      ? '決まり字だけを見せて、一首を最後まで打ち切ります。採点はなく、ランキングにも載りません。'
       : objectiveFor({ timeAttack, fixedTime, cardTarget, fixedSeconds }),
   };
 }
