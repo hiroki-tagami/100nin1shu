@@ -83,12 +83,12 @@ type Props = {
 function summaryText(props: Props) {
   // 競技かるたモード：何枚取れたかを主役にします。
   if (props.mode === 'karuta') {
-    if (props.done === props.totalCards) return `全${props.totalCards}枚を獲得！ ${props.elapsedSeconds.toFixed(1)}秒`;
+    if (props.done === props.totalCards) return `全${props.totalCards}枚を獲得！　${props.elapsedSeconds.toFixed(1)}秒`;
     return `${props.totalCards}枚中 ${props.done}枚を獲得　${props.elapsedSeconds.toFixed(1)}秒`;
   }
-  if (props.timeAttack) return props.cardTarget + '枚完走　' + raceTime(props.elapsedSeconds);
-  if (props.fixedTime) return props.fixedSeconds + '秒で' + props.done + '枚クリア';
-  if (props.done === props.totalCards) return `全首クリア！ ${props.elapsedSeconds.toFixed(3)}秒で完走`;
+  if (props.timeAttack) return `${props.cardTarget}枚を打ち切りました　${raceTime(props.elapsedSeconds)}`;
+  if (props.fixedTime) return `${props.fixedSeconds}秒で${props.done}枚クリア`;
+  if (props.done === props.totalCards) return `100首を完走！　${props.elapsedSeconds.toFixed(3)}秒`;
   if (props.endless) return '採点なしの練習';
   return '';
 }
@@ -101,19 +101,19 @@ function ScoreDetail({ breakdown, deckSize }: {
   const { contribution, cards_done: cardsDone } = breakdown;
   /** 表示する項目。寄与が0でも並べ、どこが効いたかを比べられるようにします。 */
   const items = [
-    { key: 'base', label: '点数の土台', value: contribution.base, note: 'すべての倍率を1.0としたときの点' },
-    { key: 'difficulty', label: '難易度（1枚の価値）', value: contribution.difficulty, note: `×${breakdown.difficulty.toFixed(2)}` },
+    { key: 'base', label: '基本点', value: contribution.base, note: 'すべての条件が等倍のときの点' },
+    { key: 'difficulty', label: '難易度', value: contribution.difficulty, note: `×${breakdown.difficulty.toFixed(2)}（この難易度の価値）` },
     {
-      key: 'pressure', label: '時間の厳しさ', value: contribution.pressure,
+      key: 'pressure', label: '制限時間', value: contribution.pressure,
       // 60秒は「そのプレイ全体の制限時間」です（1枚あたりではありません）。
       // 倍率と括弧の中を別のまとまりにして、括弧の途中で折り返さないようにします。
       note: breakdown.roundSeconds > 0
-        ? <>×{breakdown.pressure.toFixed(2)}<span className="score-item-sub">{`（全体の制限時間 ${Math.round(breakdown.roundSeconds)} 秒）`}</span></>
+        ? <>×{breakdown.pressure.toFixed(2)}<span className="score-item-sub">{`（制限時間 ${Math.round(breakdown.roundSeconds)} 秒）`}</span></>
         : <>×1.00<span className="score-item-sub">（時間の制限なし）</span></>,
     },
-    { key: 'speed', label: '速さ', value: contribution.speed, note: `×${breakdown.speed.toFixed(2)}（平均 ${breakdown.kpm.toLocaleString()} 正打/分）` },
-    { key: 'accuracy', label: '正確さ', value: contribution.accuracy, note: `×${breakdown.accuracy.toFixed(2)}（ミス率 ${breakdown.missRate.toFixed(1)}%）` },
-    { key: 'achievement', label: '達成の割合', value: contribution.achievement, note: `×${breakdown.achievement.toFixed(2)}（${cardsDone}枚）` },
+    { key: 'speed', label: '速さ', value: contribution.speed, note: `×${breakdown.speed.toFixed(2)}（1分あたり ${breakdown.kpm.toLocaleString()} 打）` },
+    { key: 'accuracy', label: 'ミスの少なさ', value: contribution.accuracy, note: `×${breakdown.accuracy.toFixed(2)}（ミス率 ${breakdown.missRate.toFixed(1)}%）` },
+    { key: 'achievement', label: 'やりとげた量', value: contribution.achievement, note: `×${breakdown.achievement.toFixed(2)}（${cardsDone}枚）` },
   ];
   /** 全体の得点（棒の長さの基準）。0のときは1にして0除算を防ぎます。 */
   const scale = Math.max(1, ...items.map(item => Math.abs(item.value)));
@@ -145,7 +145,7 @@ function ScoreDetail({ breakdown, deckSize }: {
         <span>{`1枚あたりの平均は ${cardsDone > 0 ? Math.round(
           items.reduce((sum, item) => sum + item.value, 0) / cardsDone) : 0} 点`}
           <span className="score-item-sub">{`（${deckSize}枚のうち${cardsDone}枚）。`}</span></span>
-        <span>速さが土台なので、少ない枚数でも速く正確なら多い枚数を上回ります。</span>
+        <span>枚数が少なくても、速く正確に打てば多い枚数を上回ることがあります。</span>
       </p>
     </section>
   );

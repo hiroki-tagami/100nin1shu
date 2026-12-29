@@ -370,11 +370,11 @@ export function App() {
    */
   const setupNotes: string[] = karuta
     ? [
-        `制限時間は${karutaSeconds}秒。打ち切るまで正誤は分かりません。`,
-        'ミスしたら Backspace で入力を取り消して打ち直せます。',
+        `制限時間は${karutaSeconds}秒です。打ち切るまで、正しい札かどうかは分かりません。`,
+        'ミスしたときは Backspace で入力を取り消して、打ち直せます。',
       ]
     : setup.endless
-      ? ['採点なしで100首を練習できます。途中でやめるときは Esc。']
+      ? ['採点なしで100首を練習できます。途中でやめるときは Esc を押します。']
       : scoringHelpText({
           mode, level, extendTime: setup.extendTime,
           bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower',
@@ -612,9 +612,9 @@ export function App() {
                 )}
                 <div className="board-tip">
                   {karuta
-                    ? <>読まれた上の句の下の句を探して、そのまま打ちます。<br />打ち切るまで正誤は分かりません。</>
+                    ? <>読まれた歌の下の句を探して打ちます。<br />打ち切るまで、正しい札かどうかは分かりません。</>
                     : setup.endless
-                      ? <>100首で練習終了。<br />ランキング対象外の練習モード。</>
+                      ? <>100首を練習できます。<br />点数はつかず、ランキングにも登録されません。</>
                       : setup.objective}
                 </div>
               </div>
@@ -634,13 +634,13 @@ export function App() {
                 </p>
                 <p className="setup-help">
                   {karuta
-                    ? '読手が上の句を読みますが、読み終わりを待たずに札を打てます。下の句が同じ字で始まる札は同時に反応し、1枚に絞れるまで下の句は表示されません。'
+                    ? '読手が上の句を読みます。読み終わりを待たずに打てます。下の句が同じ字で始まる札はどちらも反応し、1枚に絞れるまで下の句は表示されません。'
                     : level.help}
                 </p>
                 <div className="setup-scoring">
                   {setupNotes.map(note => <p key={note}>{note}</p>)}
                 </div>
-                {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」で、この条件のランキングに自動登録されます。</p>}
+                {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」として、この条件のランキングに自動で登録されます。結果画面で名前を変えられます。</p>}
               </div>
             </div>
           )}

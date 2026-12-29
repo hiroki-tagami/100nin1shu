@@ -81,9 +81,9 @@ function objectiveFor(options: {
   cardTarget: number;
   fixedSeconds: number;
 }) {
-  if (options.timeAttack) return options.cardTarget + '枚を打ち切るまでのタイムで競います。';
-  if (options.fixedTime) return options.fixedSeconds + '秒で打ち切った枚数を競います。百首で山札を入れ替えます。';
-  return '百首完走を目指します。';
+  if (options.timeAttack) return options.cardTarget + '枚を打ち切るまでのタイムを競います。';
+  if (options.fixedTime) return options.fixedSeconds + '秒で何枚打てるかを競います。100首を使い切ったら、山札を入れ替えて続きます。';
+  return '100首の完走を目指します。';
 }
 
 /** 山札をシャッフルします。前回と同じ札が先頭にならないようにします。 */

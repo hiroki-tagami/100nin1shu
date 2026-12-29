@@ -31,7 +31,7 @@ export const levels = {
     cardsPerMinute: 16,
     keysPerCard: 30.8,
     kpmPerBonusSecond: 60,
-    help: '上の句をガイドに沿って打とう。',
+    help: '上の句を、画面のローマ字ガイドどおりに打ちます。',
   },
   lower: {
     label: '初級・下の句のみ',
@@ -39,7 +39,7 @@ export const levels = {
     cardsPerMinute: 16,
     keysPerCard: 32.0,
     kpmPerBonusSecond: 60,
-    help: '下の句をガイドに沿って打とう。',
+    help: '下の句を、画面のローマ字ガイドどおりに打ちます。',
   },
   full: {
     label: '中級・一首表示',
@@ -47,7 +47,7 @@ export const levels = {
     cardsPerMinute: 8,
     keysPerCard: 62.9,
     kpmPerBonusSecond: 80,
-    help: '上下の句を一緒に見ながら、上の句から続けて打とう。',
+    help: '一首まるごとを表示します。上の句から続けて打ちます。',
   },
   split: {
     label: '上級・分割（上→下）',
@@ -55,7 +55,7 @@ export const levels = {
     cardsPerMinute: 8,
     keysPerCard: 62.9,
     kpmPerBonusSecond: 100,
-    help: '上の句を打つと、札が下の句に切り替わります。',
+    help: '上の句を打ち終えると、札が下の句に切り替わります。',
   },
   recall: {
     label: '超級・下の句を暗唱',
@@ -63,7 +63,7 @@ export const levels = {
     cardsPerMinute: 8,
     keysPerCard: 62.9,
     kpmPerBonusSecond: 120,
-    help: '上の句を打つと札の本文が消えます。下の句を思い出せないときはEnterで読みとローマ字を確認できます。',
+    help: '上の句を打ち終えると、札の本文が消えます。下の句を思い出せないときは、Enterで読みとローマ字を確認できます。',
   },
 };
 
