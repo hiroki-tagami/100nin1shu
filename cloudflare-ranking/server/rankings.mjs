@@ -41,6 +41,21 @@ const presenceTtlMs = 60_000;
 // karuta は競技かるたモード。設定値は並べる札の枚数です。
 const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,150,300,600], karuta: [5,10,15,25] };
 const modes = ['upper','lower','full','split','recall'];
+/** 難易度ごとの倍率と、1分あたりの基準枚数。src/game-rules.ts と揃えています。 */
+const levels = {
+  upper: { multiplier: 1, cardsPerMinute: 16 },
+  lower: { multiplier: 1.05, cardsPerMinute: 16 },
+  full: { multiplier: 1.55, cardsPerMinute: 8 },
+  split: { multiplier: 1.85, cardsPerMinute: 8 },
+  recall: { multiplier: 2.3, cardsPerMinute: 8 },
+};
+/** 競技かるたの既定の制限時間（秒）。 */
+const karutaDefaultSeconds = 90;
+/**
+ * 計算の入力を保存する形へ移行するための合言葉。
+ * 環境変数 MIGRATE_TOKEN が設定されているときだけ移行できます。
+ */
+const migrateTokenName = 'MIGRATE_TOKEN';
 const origins = new Set((process.env.RANKING_ORIGINS || 'http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173').split(',').map(s => s.trim()));
 const order = `ORDER BY completed DESC,
   CASE WHEN competition='target' OR (competition='hundred' AND completed=100) THEN time ELSE 0 END ASC,
@@ -101,6 +116,36 @@ function readPresence(body) {
   return client;
 }
 function integer(n, max) { return Number.isSafeInteger(n) && n >= 0 && n <= max; }
+/**
+ * 保存済みの記録から、スコアの計算に使った入力を逆算します。
+ * 移行のときに一度だけ使います（制限時間は競技ごとの既定値で補います）。
+ */
+function deriveInputs(row) {
+  const karuta = row.competition === 'karuta';
+  const fixed = row.competition === 'fixed';
+  const target = row.competition === 'target';
+  const hundred = row.competition === 'hundred';
+  const level = karuta ? { multiplier: 1, cardsPerMinute: row.setting } : levels[row.mode];
+  if (!level) return null;
+  const cards = Number(row.completed) || 0;
+  const keys = Number(row.correct) || 0;
+  const seconds = Math.max(0.001, Number(row.time) || 0);
+  const inputs = {
+    cards, keys,
+    misses: Number(row.mistakes) || 0,
+    seconds,
+    multiplier: level.multiplier,
+    cardsPerMinute: level.cardsPerMinute,
+    keysPerCard: cards > 0 ? keys / cards : 0,
+    roundSeconds: karuta ? karutaDefaultSeconds : Number(row.setting),
+  };
+  if (hundred) { inputs.hundredMode = true; inputs.hundredSeconds = seconds; }
+  if (karuta) inputs.boardCards = Number(row.setting);
+  if (fixed) inputs.deckCards = 100;
+  if (target) inputs.finishRequired = true;
+  return inputs;
+}
+
 /**
  * スコアの計算に使った入力を、保存できる JSON 文字列にします。
  * 形が違うものは保存しません（あとで計算し直せなくなるため）。
@@ -206,6 +251,27 @@ const server = http.createServer(async (req, res) => {
     let rows;
     if (req.method === 'GET') {
       const query = url.searchParams;
+      // 移行の窓口。合言葉が一致したときだけ動きます（移行後は環境変数を消してください）。
+      if (query.get('view') === 'migrate') {
+        if (!process.env[migrateTokenName] || query.get('token') !== process.env[migrateTokenName]) {
+          fail(403, '移行できません');
+        }
+        const rows = db.prepare('SELECT id,competition,mode,setting,completed,correct,mistakes,time FROM records WHERE inputs IS NULL').all();
+        const update = db.prepare('UPDATE records SET inputs=? WHERE id=?');
+        let updated = 0;
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          for (const row of rows) {
+            const inputs = deriveInputs(row);
+            if (!inputs) continue;
+            update.run(JSON.stringify(inputs), row.id);
+            updated += 1;
+          }
+          db.exec('COMMIT');
+        } catch (error) { db.exec('ROLLBACK'); throw error; }
+        res.end(JSON.stringify({ scanned: rows.length, updated }));
+        return;
+      }
       if (query.get('view') === 'global') {
         const competition = filter(query.get('competition'), Object.keys(limits));
         const { sql, params } = buildGlobal([

@@ -652,7 +652,7 @@ export function App() {
         <section className="lower-grid">
           {screen === 'how'
             ? <HowToPlay />
-            : <RankingScreen initialCompetition={competition} initialMode={mode} initialCards={cardTarget} />}
+            : <RankingScreen />}
         </section>
       )}
 

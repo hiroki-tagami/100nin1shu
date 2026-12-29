@@ -7,7 +7,7 @@
 // みんなの記録（サーバー）と、この端末の記録の両方で使います。
 
 import { useEffect, useState } from 'react';
-import { fetchSpeedRanking, readAllLocalRankings } from '../ranking-client';
+import { fetchSpeedRanking } from '../ranking-client';
 import { RankingTable } from './RankingTable';
 import type { RecordRow, SpeedMetric } from '../types';
 
@@ -19,19 +19,6 @@ export const speedMetricChoices = [
   { key: 'average', label: '平均速度', note: '1回のプレイ全体で、1分あたり何打できたか' },
   { key: 'peak', label: '最高速度', note: 'プレイ中でいちばん速かった瞬間（直近5秒）' },
 ] as const satisfies readonly { key: SpeedMetric; label: string; note: string }[];
-
-/**
- * 記録を速さで並べます。
- * 並べ替えに使う値が同じなら、完走枚数の多いほうを上にします。
- */
-export function sortBySpeed(rows: RecordRow[], metric: SpeedMetric) {
-  /** 並べ替えに使う値。古い記録は片方しかないことがあるので、あるほうで代用します。 */
-  const value = (row: RecordRow) => (metric === 'peak'
-    ? row.peakKpm ?? row.averageKpm
-    : row.averageKpm ?? row.peakKpm) ?? 0;
-  return [...rows].sort((a, b) =>
-    value(b) - value(a) || b.completed - a.completed || a.date - b.date);
-}
 
 /** 並べ方の切り替えボタン。どちらで並んでいるか分かるよう、押されている側を強調します。 */
 function MetricSwitch({ metric, onMetric }: {
@@ -101,25 +88,6 @@ export function SpeedRanking({ metric, onMetric, currentId }: {
         : rows
           ? <RankingTable rows={rows} currentId={currentId} speedMetric={metric} />
           : <p role="status">速度ランキングを読み込み中…</p>}
-    </>
-  );
-}
-
-/** この端末の記録から、速度ランキングを作って表示します（通信しません）。 */
-export function LocalSpeedRanking({ metric, onMetric }: {
-  /** いま選ばれている並べ方。 */
-  metric: SpeedMetric;
-  /** 並べ方が切り替えられたとき。 */
-  onMetric: (metric: SpeedMetric) => void;
-}) {
-  // 保存先のキーは条件ごとに分かれているので、すべて読み出してから並べ替えます。
-  const ranked = sortBySpeed(readAllLocalRankings(), metric)
-    .filter(row => row.completed >= speedRankingMinCards);
-
-  return (
-    <>
-      <MetricSwitch metric={metric} onMetric={onMetric} />
-      <RankingTable rows={ranked} speedMetric={metric} />
     </>
   );
 }

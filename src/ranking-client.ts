@@ -1,13 +1,9 @@
 // ランキングの読み書きをまとめたファイルです。
 //
-// 2種類のランキングを扱います。
-//  1. みんなの記録 … サーバー（ランキングAPI）に保存される、公開ランキング
-//  2. この端末の記録 … ブラウザーの localStorage に保存した、自分だけの記録
-//
+// みんなの記録（サーバーのランキングAPI）だけを扱います。
 // 通信の細かい設定（タイムアウトやヘッダー）はこのファイルだけに書きます。
 
-import { STORAGE_KEYS, competitionMeta, rankingEndpoint, rankingTimeoutMs, rankingTopCount } from './game-rules';
-import type { Competition, VerseMode } from './game-rules';
+import { rankingEndpoint, rankingTimeoutMs } from './game-rules';
 import type { RankingFilters, RecordRow, ScoreInputs, SpeedMetric } from './types';
 import { scoreRound } from './scoring';
 
@@ -157,86 +153,4 @@ export async function fetchPresence(client?: string): Promise<number> {
     throw new Error('参加人数の応答が不正です');
   }
   return online;
-}
-
-// --- この端末の記録（localStorage） ---------------------------------------
-
-/** 難易度ごとの保存先キーを返します。 */
-export function rankingKey(mode: VerseMode) {
-  return mode === 'split' ? STORAGE_KEYS.legacyRanking : STORAGE_KEYS.legacyRanking + '-' + mode;
-}
-
-/**
- * 競技と難易度ごとの保存先キーの前半分を返します。
- *
- * 競技かるたは難易度を持たないため、難易度をキーに含めません。
- * 含めてしまうと、遊ぶ前に選んでいた難易度によって保存先が分かれてしまいます。
- */
-export function competitionPrefix(mode: VerseMode, competition: Competition) {
-  const head = competition === 'karuta' ? STORAGE_KEYS.legacyRanking : rankingKey(mode);
-  return head + '-' + competition + '-';
-}
-
-/**
- * 競技・難易度・設定ごとの保存先キーを返します。
- * 単位は競技ごとに違う（枚数／秒数）ので、competitionMeta から取ります。
- */
-export function competitionKey(mode: VerseMode, competition: Competition, limit: number) {
-  return competitionPrefix(mode, competition) + limit + competitionMeta[competition].unit;
-}
-
-/** この端末に保存されている記録を読み込みます。 */
-export function readLocalRankings(key: string): RecordRow[] {
-  try {
-    const rows: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(rows) ? (rows as RecordRow[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * この端末の記録に1件足します。
- *
- * サーバーへの送信に成功した記録を、同じ条件のキーへ残します。
- * 「この端末の記録」を見たときに空にならないようにするためです。
- * 同じ ID の記録は上書きし、上位から rankingTopCount 件だけを残します。
- */
-export function addLocalRanking(key: string, row: RecordRow) {
-  const kept = readLocalRankings(key).filter(item => !row.id || item.id !== row.id);
-  const next = [row, ...kept]
-    // サーバーと同じ並び（スコア順、同点は完走枚数、そのあと達成日時）にします。
-    .sort((a, b) => b.score - a.score || b.completed - a.completed || a.date - b.date)
-    .slice(0, rankingTopCount);
-  try {
-    localStorage.setItem(key, JSON.stringify(next));
-  } catch {
-    // 保存が制限されている環境では何もしません（サーバーの記録は残ります）。
-  }
-}
-
-/**
- * この端末の記録を、条件をまたいで1つの一覧にまとめます。
- *
- * 速度ランキングは「1分に何打できたか」を競技・難易度をまたいで比べる表なので、
- * 条件ごとに分かれた保存先をすべて読みます。同じ記録が複数のキーに入っている
- * ことはありませんが、ID が同じものは1件にまとめます。
- */
-export function readAllLocalRankings(): RecordRow[] {
-  /** 集めた記録。 */
-  const found = new Map<string, RecordRow>();
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key?.startsWith(STORAGE_KEYS.legacyRanking)) continue;
-      for (const row of readLocalRankings(key)) {
-        // ID がなければ日時と名前で代用します（同じ記録を二重に数えないため）。
-        const id = row.id ?? `${row.date}-${row.name}-${row.completed}`;
-        if (!found.has(id)) found.set(id, row);
-      }
-    }
-  } catch {
-    // 保存が制限されている環境では空の一覧を返します。
-  }
-  return [...found.values()];
 }

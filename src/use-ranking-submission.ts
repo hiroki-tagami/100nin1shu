@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Competition, VerseMode } from './game-rules';
-import { addLocalRanking, competitionKey, fetchGlobalRanking } from './ranking-client';
+import { fetchGlobalRanking } from './ranking-client';
 import { isRanked, newRecordId, sendResult } from './submission';
 import type { Submission } from './submission';
 import type { RecordRow, ScoreInputs } from './types';
@@ -95,14 +95,6 @@ export function useRankingSubmission(options: Options) {
         // 送った名前を控えておきます。画面の「ランキングの表示」に使います。
         setSavedName(payload.name);
         setRows(next);
-        // この端末の記録にも残します（「この端末の記録」が空にならないように）。
-        const saved = next.find(row => row.id === payload.id);
-        if (saved) {
-          addLocalRanking(
-            competitionKey(options.mode, options.competition, options.limit),
-            saved,
-          );
-        }
         // 100件の中に入っていれば「記録しました」、入っていなければ「圏外」です。
         setStatus(isRanked(next, payload.id ?? '')
           ? 'この条件のランキングに記録しました'

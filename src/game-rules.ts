@@ -376,8 +376,6 @@ export const defaultName = '名無し';
 // --- 端末に保存するときのキー ---------------------------------------------
 
 export const STORAGE_KEYS = {
-  /** 端末内ランキングの保存先キー。難易度ごとに後ろへ文字を足して使います。 */
-  legacyRanking: 'uta-typing-ranking-v1',
   /** 公開する名前。 */
   playerName: 'uta-typing-name',
   /** 設定値の接頭辞。うしろに項目名が続きます。 */

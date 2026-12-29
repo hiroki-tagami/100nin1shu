@@ -3,6 +3,16 @@ import { DurableObject } from 'cloudflare:workers';
 // karuta は競技かるたモード。設定値は並べる札の枚数です。
 const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [30, 60, 150, 300, 600], karuta: [5, 10, 15, 25] };
 const modes = ['upper', 'lower', 'full', 'split', 'recall'];
+/** 難易度ごとの倍率と、1分あたりの基準枚数。src/game-rules.ts と揃えています。 */
+const levels = {
+  upper: { multiplier: 1, cardsPerMinute: 16 },
+  lower: { multiplier: 1.05, cardsPerMinute: 16 },
+  full: { multiplier: 1.55, cardsPerMinute: 8 },
+  split: { multiplier: 1.85, cardsPerMinute: 8 },
+  recall: { multiplier: 2.3, cardsPerMinute: 8 },
+};
+/** 競技かるたの既定の制限時間（秒）。 */
+const karutaDefaultSeconds = 90;
 const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date, inputs';
 // 列名を明示して INSERT する。ALTER TABLE で後から足した列は物理的に末尾へ並ぶため、
 // 位置だけに頼ると mistakes / correct と date の順番がずれてデータが壊れる。
@@ -41,6 +51,14 @@ const globalOrder = 'ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT
 const speedOrder = (column) => `ORDER BY ${column} DESC, completed DESC, date ASC, id ASC LIMIT 1000`;
 // 速度ランキングに載せる最低枚数。
 const speedRankingMinCards = 5;
+/**
+ * 計算の入力を保存する形へ移行するための合言葉。
+ *
+ * デプロイ時に環境変数 MIGRATE_TOKEN を設定したときだけ移行できます。
+ * 移行が終わったらこの環境変数を消してください（合言葉が無ければ移行できません）。
+ */
+const migrateToken = 'MIGRATE_TOKEN';
+
 // 1つの条件（競技・難易度・枚数）で残す件数。総合ランキングの表示件数に合わせます。
 const keepPerBoard = 1000;
 // 参加中の人数を数えるときの有効期間。最後の通信からこの時間を過ぎたら退室とみなす。
@@ -61,6 +79,39 @@ function integer(n, max) { return Number.isSafeInteger(n) && n >= 0 && n <= max;
  * スコアの計算に使った入力を、保存できる JSON 文字列にします。
  * 形が違うものは保存しません（あとで計算し直せなくなるため）。
  */
+/**
+ * 保存済みの記録から、スコアの計算に使った入力を逆算します。
+ *
+ * 制限時間は記録に残っていないため、競技ごとの既定値で補います
+ * （かるたは90秒、それ以外は設定値）。
+ */
+function deriveInputs(row) {
+  const karuta = row.competition === 'karuta';
+  const fixed = row.competition === 'fixed';
+  const target = row.competition === 'target';
+  const hundred = row.competition === 'hundred';
+  /** 難易度の倍率と基準枚数。かるたは難易度を持たないので1.0です。 */
+  const level = karuta ? { multiplier: 1, cardsPerMinute: row.setting } : levels[row.mode];
+  if (!level) return null;
+  const cards = Number(row.completed) || 0;
+  const keys = Number(row.correct) || 0;
+  const seconds = Math.max(0.001, Number(row.time) || 0);
+  const inputs = {
+    cards, keys,
+    misses: Number(row.mistakes) || 0,
+    seconds,
+    multiplier: level.multiplier,
+    cardsPerMinute: level.cardsPerMinute,
+    keysPerCard: cards > 0 ? keys / cards : 0,
+    roundSeconds: karuta ? karutaDefaultSeconds : Number(row.setting),
+  };
+  if (hundred) { inputs.hundredMode = true; inputs.hundredSeconds = seconds; }
+  if (karuta) inputs.boardCards = Number(row.setting);
+  if (fixed) inputs.deckCards = 100;
+  if (target) inputs.finishRequired = true;
+  return inputs;
+}
+
 function inputsJson(inputs) {
   if (!inputs || typeof inputs !== 'object') return null;
   const numbers = ['cards', 'keys', 'misses', 'seconds', 'multiplier', 'cardsPerMinute', 'keysPerCard', 'roundSeconds'];
@@ -237,6 +288,26 @@ export class Rankings extends DurableObject {
       return this.top(group);
     });
   }
+  /**
+   * 計算の入力を、保存済みの値から逆算して埋めます（移行用）。
+   *
+   * スコアは保存せず inputs から計算する方式になったため、それ以前の記録には
+   * inputs がありません。ここで一度だけ逆算して埋め、並べ替え用の score も
+   * 計算し直します。移行済みの記録は飛ばすので、何度呼んでも安全です。
+   */
+  migrateInputs() {
+    const rows = this.sql.exec(
+      'SELECT id, competition, mode, setting, completed, correct, mistakes, time FROM records WHERE inputs IS NULL',
+    ).toArray();
+    let updated = 0;
+    for (const row of rows) {
+      const inputs = deriveInputs(row);
+      if (!inputs) continue;
+      this.sql.exec('UPDATE records SET inputs=? WHERE id=?', JSON.stringify(inputs), row.id);
+      updated += 1;
+    }
+    return { scanned: rows.length, updated };
+  }
   async fetch(request) {
     try {
       const path = new URL(request.url).pathname;
@@ -248,6 +319,13 @@ export class Rankings extends DurableObject {
       if (request.method === 'POST') return Response.json(this.record(await readRecord(request)));
       const q = new URL(request.url).searchParams;
       const view = q.get('view');
+      // 移行の窓口。合言葉が一致したときだけ動きます。
+      if (view === 'migrate') {
+        if (q.get('token') !== this.env?.[migrateToken]) {
+          return Response.json({ error: '移行できません' }, { status: 403 });
+        }
+        return Response.json(this.migrateInputs());
+      }
       if (view === 'global') {
         return Response.json(this.global({
           competition: checkFilter(q.get('competition'), Object.keys(limits)),
