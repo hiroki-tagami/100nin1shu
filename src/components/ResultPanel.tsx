@@ -288,23 +288,23 @@ export function ResultPanel(props: Props) {
         </strong>
       </div>
 
+      {/* 3段目：点数の内訳（横幅いっぱいに出します） */}
+      {endless
+        ? <p className="score-note">採点なしの練習のため、点数はつきません。</p>
+        : <ScoreDetail breakdown={props.breakdown} deckSize={props.deckSize} />}
+
       {/* 名前はランキングの上に1か所だけ置きます */}
       {showRanking && <NameField props={props} />}
 
-      {/* 3段目：左に点数の内訳、右にランキング（このモード／総合） */}
-      <div className="result-columns">
-        {endless
-          ? <p className="score-note">採点なしの練習のため、点数はつきません。</p>
-          : <ScoreDetail breakdown={props.breakdown} deckSize={props.deckSize} />}
-        {showRanking && (
-          <div className="result-rankings">
-            <ConditionRanking props={props} />
-            <GlobalRanking props={props} />
-          </div>
-        )}
-      </div>
+      {/* 4段目：左右に分けて、このモードのランキングと総合ランキングを並べます */}
+      {showRanking && (
+        <div className="result-rankings">
+          <ConditionRanking props={props} />
+          <GlobalRanking props={props} />
+        </div>
+      )}
 
-      {/* 4段目：クリア枚数やミス率などの成績 */}
+      {/* 5段目：クリア枚数やミス率などの成績 */}
       <div className="result-stats">
         {props.mode === 'recall' && (
           <RecallSummary done={props.done} hinted={props.hintedCompletions} />
