@@ -32,19 +32,14 @@ export function formatAchievedAt(date: number | undefined) {
 }
 
 /**
- * 点数の表示。1万以上は「1755万」のように丸めます。
+ * 点数の表示。3桁ごとにカンマを入れます（例：447,697）。
  *
- * 速さの倍率を3乗にしたため、記録によっては1,000万点を超えます。
- * 桁区切りのままだとランキング表の列に収まらず折り返すため、
- * 読みやすさを優先して万・億の単位にまとめます。
+ * 万・億で丸めると桁が読み取りにくいため、数字をそのまま出します。
+ * 桁数が増えるぶん、ランキング表の列幅と文字の大きさは CSS 側で調整しています。
  */
 export function formatScore(score: number) {
   if (!Number.isFinite(score)) return '—';
-  const value = Math.round(score);
-  if (Math.abs(value) >= 1e8) return (value / 1e8).toFixed(1) + '億';
-  if (Math.abs(value) >= 1e7) return Math.round(value / 1e4).toLocaleString() + '万';
-  if (Math.abs(value) >= 1e4) return (value / 1e4).toFixed(1) + '万';
-  return value.toLocaleString();
+  return Math.round(score).toLocaleString();
 }
 
 /** 16進数のランダム文字列を作ります。記録のIDに使います。 */

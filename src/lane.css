@@ -167,13 +167,18 @@
    * 最後の1列は達成日時です。「2026/12/28 22:30」が1行に収まる幅（110px）を空けます。
    */
   .rank-table .rank-thead { display:grid;
-    grid-template-columns:44px minmax(0,1fr) 84px 66px minmax(0,1.1fr) 80px 62px 110px;
+    grid-template-columns:44px minmax(0,1fr) 128px 66px minmax(0,1.1fr) 80px 62px 110px;
     gap:8px; align-items:center;
     padding:8px 10px; color:#9aaba4; font:10px 'DM Mono',monospace; letter-spacing:.05em; border-bottom:1px solid #45534a; }
-  .rank-table .rank-row { grid-template-columns:48px minmax(0,1fr) 92px 70px minmax(0,1.1fr) 86px 68px 118px;
+  .rank-table .rank-row { grid-template-columns:48px minmax(0,1fr) 136px 70px minmax(0,1.1fr) 86px 68px 118px;
     min-height:52px; padding:9px 10px; font-size:14px; }
   .rank-table .rank-row .rank-mode { color:#c3cbbf; font-size:13px; }
-  .rank-table .rank-row b { font:15px 'DM Mono'; color:#f0d8a3; }
+  /*
+   * スコアは桁区切りの数字をそのまま出します（例：447,697）。
+   * 桁が増えても折り返さないよう、折り返しを禁止して文字を少し詰めます。
+   */
+  .rank-table .rank-row b { font:15px 'DM Mono'; color:#f0d8a3;
+    white-space:nowrap; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
   .rank-table .rank-row .rank-detail { color:#a8b8ae; }
   .rank-table .rank-cards { color:#e4dcc4; }
   .rank-table .rank-cards small { color:#9aa79f; font-size:11px; }
