@@ -11,7 +11,7 @@ Cloudflare Workers の Durable Object（SQLite）に記録を保存します。
 | GET | `/api/rankings?competition=...&mode=...&limit=...` | 条件ごとの上位10件を返します（競技かるたは `mode` を無視します） |
 | GET | `/api/rankings?view=speed&metric=average` | 速度ランキング（平均速度順）を返します |
 | GET | `/api/rankings?view=speed&metric=peak` | 速度ランキング（最高速度順）を返します |
-| GET | `/api/rankings?view=migrate&token=...` | 保存済みの記録に計算の入力（`inputs`）を逆算して埋めます（移行用・合言葉が必要） |
+| GET | `/api/rankings?view=migrate` | 保存済みの記録に計算の入力（`inputs`）を逆算して埋めます（移行用・一度きり） |
 | POST | `/api/rankings` | プレイ結果を1件登録します |
 
 `view=global` には、絞り込み用に `competition` / `mode` / `limit` を組み合わせて指定できます。
@@ -76,35 +76,21 @@ Cloudflare へのデプロイには `wrangler deploy` を使います。認証�
 ## 一度きりの移行（計算の入力を保存する形へ）
 
 スコアを保存せず入力（`inputs`）から計算する方式に変えたため、それ以前の記録には
-`inputs` がありません。次の手順で一度だけ埋めます。
+`inputs` がありません。main にマージすると、デプロイ後に一度だけ自動で埋めます。
 
-### 1. GitHub Secrets に合言葉を登録
+1. `Deploy Worker` … Worker を公開
+2. `Migrate saved records (once)` … `inputs` が空の記録だけを埋める
 
-リポジトリの **Settings → Secrets and variables → Actions** で `MIGRATE_TOKEN` を追加します
-（値は任意の長い文字列）。登録すると、次回の main への push で自動的に移行されます。
+移行を実行すると Worker 側に「実行済み」の印が残り、2回目以降は 403 で拒否されます。
+何度デプロイしても、記録が二重に書き換わることはありません。
 
-`deploy.yml` は次の順で動きます。
+### 後片付け
 
-1. `Sync migration token` … 合言葉を Worker の環境変数に設定
-2. `Deploy Worker` … Worker を公開
-3. `Migrate saved records` … `inputs` が空の記録だけを埋める（移行済みは飛ばす）
-
-### 2. 移行が終わったら後片付け
-
-- GitHub Secrets の `MIGRATE_TOKEN` を削除
-- `cloudflare-ranking/migrate-inputs.mjs` を削除して push
-
-両方消すと、`Sync migration token` も `Migrate saved records` も自動で省略されます
-（`MIGRATE_TOKEN` が無ければ何もしない、スクリプトが無ければ何もしない）。
+`cloudflare-ranking/migrate-inputs.mjs` を削除して push してください。
+ファイルが無ければ CI の移行手順は自動で省略されます。
 
 ### 手元から実行する場合
 
-CI を使わず、手元から一度だけ実行することもできます。
-
 ```sh
-npx wrangler secret put MIGRATE_TOKEN --config cloudflare-ranking/wrangler.jsonc
-node cloudflare-ranking/migrate-inputs.mjs <WorkerのURL> <合言葉>
-npx wrangler secret delete MIGRATE_TOKEN --config cloudflare-ranking/wrangler.jsonc
+node cloudflare-ranking/migrate-inputs.mjs <WorkerのURL>
 ```
-
-合言葉が一致しなければ 403 で拒否され、移行済みの記録は何度実行しても書き換わりません。

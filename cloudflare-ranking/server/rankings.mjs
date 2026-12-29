@@ -51,11 +51,6 @@ const levels = {
 };
 /** 競技かるたの既定の制限時間（秒）。 */
 const karutaDefaultSeconds = 90;
-/**
- * 計算の入力を保存する形へ移行するための合言葉。
- * 環境変数 MIGRATE_TOKEN が設定されているときだけ移行できます。
- */
-const migrateTokenName = 'MIGRATE_TOKEN';
 const origins = new Set((process.env.RANKING_ORIGINS || 'http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173').split(',').map(s => s.trim()));
 const order = `ORDER BY completed DESC,
   CASE WHEN competition='target' OR (competition='hundred' AND completed=100) THEN time ELSE 0 END ASC,
@@ -251,11 +246,11 @@ const server = http.createServer(async (req, res) => {
     let rows;
     if (req.method === 'GET') {
       const query = url.searchParams;
-      // 移行の窓口。合言葉が一致したときだけ動きます（移行後は環境変数を消してください）。
+      // 移行の窓口（一度きり）。実行したら印を残し、2回目以降は拒否します。
       if (query.get('view') === 'migrate') {
-        if (!process.env[migrateTokenName] || query.get('token') !== process.env[migrateTokenName]) {
-          fail(403, '移行できません');
-        }
+        db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+        const done = db.prepare("SELECT value FROM settings WHERE key='inputs-migrated'").get();
+        if (done) fail(403, '移行は実行済みです');
         const rows = db.prepare('SELECT id,competition,mode,setting,completed,correct,mistakes,time FROM records WHERE inputs IS NULL').all();
         const update = db.prepare('UPDATE records SET inputs=? WHERE id=?');
         let updated = 0;
@@ -267,6 +262,7 @@ const server = http.createServer(async (req, res) => {
             update.run(JSON.stringify(inputs), row.id);
             updated += 1;
           }
+          db.prepare("INSERT INTO settings (key, value) VALUES ('inputs-migrated', ?)").run(String(Date.now()));
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
         res.end(JSON.stringify({ scanned: rows.length, updated }));

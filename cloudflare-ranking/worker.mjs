@@ -51,14 +51,6 @@ const globalOrder = 'ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT
 const speedOrder = (column) => `ORDER BY ${column} DESC, completed DESC, date ASC, id ASC LIMIT 1000`;
 // 速度ランキングに載せる最低枚数。
 const speedRankingMinCards = 5;
-/**
- * 計算の入力を保存する形へ移行するための合言葉。
- *
- * デプロイ時に環境変数 MIGRATE_TOKEN を設定したときだけ移行できます。
- * 移行が終わったらこの環境変数を消してください（合言葉が無ければ移行できません）。
- */
-const migrateToken = 'MIGRATE_TOKEN';
-
 // 1つの条件（競技・難易度・枚数）で残す件数。総合ランキングの表示件数に合わせます。
 const keepPerBoard = 1000;
 // 参加中の人数を数えるときの有効期間。最後の通信からこの時間を過ぎたら退室とみなす。
@@ -296,6 +288,16 @@ export class Rankings extends DurableObject {
    * 計算し直します。移行済みの記録は飛ばすので、何度呼んでも安全です。
    */
   migrateInputs() {
+    /*
+     * 移行は一度だけです。
+     * 実行したら settings 表に印を残し、2回目以降は拒否します。
+     */
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY, value TEXT NOT NULL
+    )`);
+    const done = this.sql.exec("SELECT value FROM settings WHERE key='inputs-migrated'").toArray()[0];
+    if (done) return { alreadyDone: true, scanned: 0, updated: 0 };
+
     const rows = this.sql.exec(
       'SELECT id, competition, mode, setting, completed, correct, mistakes, time FROM records WHERE inputs IS NULL',
     ).toArray();
@@ -306,7 +308,9 @@ export class Rankings extends DurableObject {
       this.sql.exec('UPDATE records SET inputs=? WHERE id=?', JSON.stringify(inputs), row.id);
       updated += 1;
     }
-    return { scanned: rows.length, updated };
+    // 移行した印を残します（2回目以降はここで止まります）。
+    this.sql.exec("INSERT INTO settings (key, value) VALUES ('inputs-migrated', ?)", String(Date.now()));
+    return { alreadyDone: false, scanned: rows.length, updated };
   }
   async fetch(request) {
     try {
@@ -319,12 +323,19 @@ export class Rankings extends DurableObject {
       if (request.method === 'POST') return Response.json(this.record(await readRecord(request)));
       const q = new URL(request.url).searchParams;
       const view = q.get('view');
-      // 移行の窓口。合言葉が一致したときだけ動きます。
+      /*
+       * 移行の窓口（一度きり）。
+       *
+       * 実行した時点で印を残すので、2回目以降は拒否されます。
+       * 誰でも呼べますが、移行は「inputs が空の記録を埋める」だけで、
+       * 記録を消したり書き換えたりはしません。実行できるのも1回だけです。
+       */
       if (view === 'migrate') {
-        if (q.get('token') !== this.env?.[migrateToken]) {
-          return Response.json({ error: '移行できません' }, { status: 403 });
+        const result = this.migrateInputs();
+        if (result.alreadyDone) {
+          return Response.json({ error: '移行は実行済みです' }, { status: 403 });
         }
-        return Response.json(this.migrateInputs());
+        return Response.json(result);
       }
       if (view === 'global') {
         return Response.json(this.global({
