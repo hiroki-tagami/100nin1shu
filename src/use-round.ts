@@ -26,6 +26,8 @@ import {
 } from './scoring';
 import type { ScoreBreakdown } from './scoring';
 import type { ScoreInputs } from './types';
+import { orderForDrill, kimarijiOf, loadMarks, markCard, saveMarks } from './card-memory';
+import type { CardMarks } from './card-memory';
 import { shufflePoems } from './round-setup';
 import type { RoundSetup } from './round-setup';
 import { cheer, playKeySound, playTimeBonusSound } from './sounds';
@@ -78,6 +80,13 @@ export function useRound(options: Options) {
   const [done, setDone] = useState(0);
   /** 暗唱モードでヒントを見て完了した枚数（結果画面の内訳に使います）。 */
   const [hintedCompletions, setHintedCompletions] = useState(0);
+  /**
+   * 札ごとの間違えた回数・覚えた回数。
+   *
+   * 練習モードの出題順にだけ使います（采点には使いません）。
+   * 端末に保存してあるので、次に練習するときも苦手な札から出ます。
+   */
+  const [marks, setMarks] = useState<CardMarks>(() => (setup.drill ? loadMarks() : { misses: {}, clears: {} }));
   /** ミスした回数の合計。ミス率の計算に使います。 */
   const [mistakes, setMistakes] = useState(0);
   /** 正しく打てたキーの合計。ミス率と速度の計算に使います。 */
@@ -165,10 +174,16 @@ export function useRound(options: Options) {
   // --- 句の組み立て（いま打つ範囲の文字とローマ字ガイド） ------------------
   /** いま解いている札。山札の末尾を超えないようにしています。 */
   const current = order[Math.min(index, order.length - 1)];
-  /** 1枚の札を上→下の2回に分けて打つ難易度か（分割・一首・暗唱）。 */
-  const bothHalves = mode === 'split' || mode === 'full' || mode === 'recall';
+  /**
+   * 1枚の札を上→下の2回に分けて打つ難易度か（分割・一首・暗唱）。
+   *
+   * 練習モードは分けません。決まり字を見て「一首を最後まで」打ち切るのが
+   * 覚える練習そのものだからです（下の句を隠す暗唱とは狙いが違います）。
+   */
+  const bothHalves = !setup.drill && (mode === 'split' || mode === 'full' || mode === 'recall');
   /** いま上の句（0）か下の句（1）か。 */
-  const half = bothHalves ? splitHalf : mode === 'lower' ? 1 : 0;
+  /** 練習モードは一首まるごとを打つので、区切らずに上の句から始めます。 */
+  const half = bothHalves ? splitHalf : !setup.drill && mode === 'lower' ? 1 : 0;
 
   /** 本文の各文字が読みの何文字目にあたるか。ルビの表示に使います。 */
   const poemLines = useMemo(
@@ -181,8 +196,13 @@ export function useRound(options: Options) {
   const reading = poemReading(current);
   /** いま打つ範囲が読みの何文字目から始まるか。 */
   const offset = half === 1 && boundary !== null ? boundary : 0;
-  /** いま打つ範囲の読み。上の句だけを打つときは上の句のぶんだけにします。 */
-  const activeReading = half === 0 && boundary !== null ? reading.slice(0, boundary) : reading.slice(offset);
+  /**
+   * いま打つ範囲の読み。
+   * 上の句だけを打つときは上の句のぶんだけ、練習モードは一首まるごとです。
+   */
+  const activeReading = setup.drill
+    ? reading
+    : half === 0 && boundary !== null ? reading.slice(0, boundary) : reading.slice(offset);
 
   /** 入力が正しいかを調べる関数。compileReading が作って返します。 */
   const match = useMemo(() => compileReading(activeReading), [activeReading]);
@@ -205,6 +225,13 @@ export function useRound(options: Options) {
   const hiddenGuide = shouldHideGuide(mode, boundary, recallingLower, hintShown);
   /** 本文を何行表示するか（0=上の句、1=下の句）。 */
   const visibleLines = linesToShow(mode, half, recallingLower, hintShown);
+  /**
+   * 練習モードで見せる「決まり字」。
+   *
+   * かるたは「何字で自分の札だと分かるか」が勝負なので、練習では決まり字だけを
+   * 見せて、続きを打ってもらいます。練習以外では空文字です。
+   */
+  const kimariji = setup.drill ? kimarijiOf(current.no) : '';
 
   // --- 画面外の準備 -------------------------------------------------------
 
@@ -314,7 +341,18 @@ export function useRound(options: Options) {
   function prepareRound() {
     resetRound();
     followingDeck.current = null;
-    setOrder(shufflePoems(allPoems).slice(0, setup.deckSize));
+    /*
+     * 練習モードは、決まり字や苦手な札の順に出します。
+     * それ以外は毎回シャッフルします（同じ順番だと位置で覚えてしまうため）。
+     */
+    if (setup.drill) {
+      const ordered = orderForDrill(setup.drillOrder, marks)
+        .map(no => allPoems.find(poem => poem.no === no)!)
+        .filter(Boolean);
+      setOrder(ordered.slice(0, setup.deckSize));
+    } else {
+      setOrder(shufflePoems(allPoems).slice(0, setup.deckSize));
+    }
     setScreen('ready');
   }
 
@@ -521,6 +559,12 @@ export function useRound(options: Options) {
     if (mode === 'recall' && hintShown) {
       hintedRef.current += 1;
       setHintedCompletions(hintedRef.current);
+    }
+    // 練習モードでは、この札を間違えたかどうかを端末に記録します。
+    if (setup.drill) {
+      const next = markCard(marks, current.no, !clean);
+      setMarks(next);
+      saveMarks(next);
     }
 
     const bonus = completionSeconds({ clean, extra, speedSeconds });
@@ -740,7 +784,7 @@ export function useRound(options: Options) {
     showMiss, liveSeconds, score, left, streak, hintShown, milestone,
     // 句の組み立て
     poemLines, boundary, reading, kanaPosition, guideParts, guideLength, verse,
-    half, halfName, recallingLower, hiddenGuide, visibleLines,
+    half, halfName, recallingLower, hiddenGuide, visibleLines, drill: setup.drill, kimariji,
     // 計測値
     measured, peakKpm, speedKpm, remainingCards, elapsed, breakdown, inputs,
     // 操作

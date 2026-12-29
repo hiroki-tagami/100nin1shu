@@ -6,6 +6,8 @@
 import {
   cardChoices,
   classicDurations,
+  drillCardChoices,
+  drillOrders,
   competitions,
   competitionKeys,
   levels,
@@ -13,7 +15,7 @@ import {
   verseModes,
 } from '../game-rules';
 import { karutaCardChoices, karutaCardSizes, karutaDisplayModes, karutaReadSpeeds, karutaTimeChoices } from '../game-rules';
-import type { Competition, KarutaCardSize, KarutaDisplayMode, KarutaReadSpeed, VerseMode } from '../game-rules';
+import type { Competition, DrillOrder, KarutaCardSize, KarutaDisplayMode, KarutaReadSpeed, VerseMode } from '../game-rules';
 
 /** 競技を選ぶタイル（100首モード／枚数指定／固定時間）。 */
 function CompetitionPicker({ value, onChange }: {
@@ -46,11 +48,15 @@ function CompetitionPicker({ value, onChange }: {
 }
 
 /** 難易度を選ぶカード。「初級・上の句のみ」を2行に分けて表示します。 */
-function CoursePicker({ value, onChange }: {
+function CoursePicker({ value, onChange, drill, onToggleDrill }: {
   /** いま選ばれている難易度。 */
   value: VerseMode;
   /** 難易度が選ばれたときに知らせる関数。 */
   onChange: (value: VerseMode) => void;
+  /** 札を覚える練習モードが選ばれているか。 */
+  drill: boolean;
+  /** 練習モードのオン・オフを切り替える関数。 */
+  onToggleDrill: (drill: boolean) => void;
 }) {
   return (
     <fieldset className="course-picker">
@@ -61,8 +67,8 @@ function CoursePicker({ value, onChange }: {
           const [rank, title] = levels[key].label.split('・');
           return (
             <label key={key} className="paper-choice">
-              <input type="radio" name="course" value={key} checked={value === key}
-                     onChange={() => onChange(key)} />
+              <input type="radio" name="course" value={key} checked={!drill && value === key}
+                     onChange={() => { onToggleDrill(false); onChange(key); }} />
               <span className="course-card">
                 {/* 難易度ごとの挿絵（CSSの背景で描いています） */}
                 <span aria-hidden="true" className={'card-picture picture-' + key} />
@@ -72,6 +78,21 @@ function CoursePicker({ value, onChange }: {
             </label>
           );
         })}
+
+        {/*
+          札を覚える練習。ほかの難易度が「札を覚えている前提」なのに対し、
+          ここは覚えるための入口です。決まり字だけを見せて続きを打ちます。
+          採点はなく、ランキングにも載りません。
+        */}
+        <label className="paper-choice">
+          <input type="radio" name="course" value="drill" checked={drill}
+                 onChange={() => onToggleDrill(true)} />
+          <span className="course-card is-drill">
+            <span aria-hidden="true" className="card-picture picture-drill" />
+            <small>練習</small>
+            <strong>札を覚える</strong>
+          </span>
+        </label>
       </div>
     </fieldset>
   );
@@ -181,6 +202,16 @@ type Props = {
   voiceOn: boolean;
   onChangeCompetition: (value: Competition) => void;
   onChangeMode: (value: VerseMode) => void;
+  /** 札を覚える練習モードか。 */
+  drill: boolean;
+  /** 練習モードのオン・オフを切り替える関数。 */
+  onToggleDrill: (drill: boolean) => void;
+  /** 練習で出す札の並べ方。 */
+  drillOrder: DrillOrder;
+  /** 練習で出す札の枚数。 */
+  drillCards: number;
+  onChangeDrillOrder: (value: DrillOrder) => void;
+  onChangeDrillCards: (value: number) => void;
   onChangeSeconds: (value: number) => void;
   onChangeCardTarget: (value: number) => void;
   onChangeFixedSeconds: (value: number) => void;
@@ -238,8 +269,23 @@ export function SetupPanel(props: Props) {
           {/* 選んだ競技によって、聞くことが変わります。
               競技を選んだすぐ下に置き、右側には出題の札を並べます。 */}
           <fieldset className="competition-detail">
-            <legend>{isClassic ? '持ち時間' : isTarget ? '目標枚数' : '制限時間'}</legend>
-            {isClassic
+            <legend>{props.drill ? '練習のしかた' : isClassic ? '持ち時間' : isTarget ? '目標枚数' : '制限時間'}</legend>
+            {/*
+              練習モードは時間を競わないので、持ち時間の代わりに
+              「どの順に出題するか」と「何枚練習するか」を選びます。
+            */}
+            {props.drill ? (
+              <>
+                <ChoicePicker name="drillOrder" options={drillOrders.map(item => ({ value: item.key, label: item.label }))}
+                              value={props.drillOrder} onChange={props.onChangeDrillOrder} />
+                <TokenPicker name="drillCards" unit="枚" value={props.drillCards}
+                             options={drillCardChoices}
+                             onChange={props.onChangeDrillCards} />
+                <p className="drill-note">
+                  {drillOrders.find(item => item.key === props.drillOrder)?.help}
+                </p>
+              </>
+            ) : isClassic
               ? <TokenPicker name="duration" unit="秒" value={props.seconds}
                              options={[...classicDurations, 0]}
                              onChange={props.onChangeSeconds} />
@@ -250,7 +296,8 @@ export function SetupPanel(props: Props) {
           </fieldset>
 
           {/* 難易度（出題する句の範囲） */}
-          <CoursePicker value={mode} onChange={props.onChangeMode} />
+          <CoursePicker value={mode} onChange={props.onChangeMode}
+                        drill={props.drill} onToggleDrill={props.onToggleDrill} />
 
           <SoundSettings {...props} />
         </div>

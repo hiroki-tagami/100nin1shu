@@ -460,7 +460,37 @@ export const STORAGE_KEYS = {
   featuredPoem: 'uta-featured-poem',
   /** 参加人数を数えるための、このブラウザーのID。 */
   clientId: 'uta-typing-client-id',
+  /** 練習モードで使う、札ごとの間違い・覚えた回数。 */
+  cardMarks: 'uta-card-marks-v1',
 } as const;
+
+// --- 練習（札を覚える）モードのルール -------------------------------------
+
+/**
+ * 練習で出す札の並べ方。
+ *
+ * かるたは「何字で自分の札だと分かるか」で勝負が決まるので、
+ * 決まり字が短い札から覚えるのが効率的です。
+ * 逆に、まだ覚えていない札は決まり字が長いので、そこから攻めるのも手です。
+ */
+export const drillOrders = [
+  { key: 'weak-easy', label: '苦手から', help: '間違えた札を優先し、決まり字の短い順に出します。' },
+  { key: 'easy', label: '短い決まり字から', help: '1字で分かる札から順に出します。' },
+  { key: 'hard', label: '長い決まり字から', help: 'まだ覚えていない札（決まり字が長い札）から出します。' },
+  { key: 'weak', label: '苦手だけ', help: '間違えた回数が多い札から順に出します。' },
+] as const;
+
+/** 練習で出す札の並べ方のキー。 */
+export type DrillOrder = (typeof drillOrders)[number]['key'];
+
+/** 練習で出す札の並べ方の初期値。 */
+export const defaultDrillOrder: DrillOrder = 'weak-easy';
+
+/** 練習モードで出す枚数。100首すべて出し切ると長いので、区切って練習できます。 */
+export const drillCardChoices: readonly number[] = [10, 20, 25, 50, 100];
+
+/** 練習モードで出す枚数の初期値。 */
+export const defaultDrillCards = 20;
 
 /**
  * ランキング一覧に出す最大件数。

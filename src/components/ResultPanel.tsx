@@ -23,6 +23,8 @@ type Props = {
   totalCards: number;
   /** 採点なしの練習か。true ならランキング関連を隠します。 */
   endless: boolean;
+  /** 札を覚える練習モードか（採点なし）。 */
+  drill?: boolean;
   /** 枚数指定タイムアタックか。 */
   timeAttack: boolean;
   /** 固定時間チャレンジか。 */
@@ -85,6 +87,11 @@ function summaryText(props: Props) {
   if (props.mode === 'karuta') {
     if (props.done === props.totalCards) return `全${props.totalCards}枚を獲得！　${props.elapsedSeconds.toFixed(1)}秒`;
     return `${props.totalCards}枚中 ${props.done}枚を獲得　${props.elapsedSeconds.toFixed(1)}秒`;
+  }
+  if (props.drill) {
+    return props.done === props.totalCards
+      ? `${props.totalCards}枚を練習しました。おつかれさまでした`
+      : `${props.totalCards}枚のうち ${props.done}枚を練習しました`;
   }
   if (props.timeAttack) return `${props.cardTarget}枚を打ち切りました　${raceTime(props.elapsedSeconds)}`;
   if (props.fixedTime) return `${props.fixedSeconds}秒で${props.done}枚クリア`;
@@ -362,7 +369,8 @@ export function ResultPanel(props: Props) {
 
       {/* 6段目：クリア枚数やミス率などの成績 */}
       <div className="result-stats">
-        {props.mode === 'recall' && (
+        {/* 練習モードは暗唱ではないので、ヒントの内訳は出しません */}
+        {props.mode === 'recall' && !props.drill && (
           <RecallSummary done={props.done} hinted={props.hintedCompletions} />
         )}
         <dl className="typing-stats" aria-label="タイピング成績">

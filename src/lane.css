@@ -397,7 +397,10 @@
   .karuta-menu fieldset { border:0; margin:0; padding:0; min-width:0; }
   .karuta-menu legend,.sound-options h3 { margin:0 0 10px; padding:0; color:#eadab8;
     font:600 15px/1.5 'Shippori Mincho',serif; letter-spacing:.1em; }
-  .course-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(6px,1.4vw,15px); }
+  /* 難易度5枚＋練習1枚の6枚を、狭い画面では折り返して並べます */
+  .course-row { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:clamp(6px,1.4vw,15px); }
+  @media (max-width:900px) { .course-row { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+  @media (max-width:520px) { .course-row { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   .paper-choice { position:relative; cursor:pointer; min-width:0; }
   .paper-choice input { position:absolute; inline-size:1px; block-size:1px; opacity:0; }
   .course-card { display:grid; grid-template-rows:52px auto auto; justify-items:center;
@@ -420,6 +423,21 @@
   .picture-recall { background:radial-gradient(circle at 66% 32%,#263448 0 11px,transparent 12px),
     radial-gradient(circle at 61% 38%,#ead2a2 0 14px,transparent 15px),
     linear-gradient(166deg,transparent 65%,#454457 66% 78%,#222d38 79%),#263448; }
+  /* 札を覚える練習のタイル。ほかの難易度と役割が違うので、帯の色を変えて区別します。 */
+  .picture-drill { background:radial-gradient(circle at 50% 42%,#f6e3b6 0 13px,transparent 14px),
+    linear-gradient(180deg,transparent 30%,#3f5f55 31% 33%,transparent 34% 60%,#3f5f55 61% 63%,transparent 64%),
+    radial-gradient(circle at 24% 78%,#2c4a44 0 8px,transparent 9px),
+    radial-gradient(circle at 76% 22%,#2c4a44 0 7px,transparent 8px),#87a596; }
+  .course-card.is-drill { border-color:#8a6b3f; }
+  .course-card.is-drill small { color:#7a5a2e; }
+
+  /* 練習モードの「決まり字だけ」の表示。大きく出して、続きは自分で思い出します。 */
+  .drill-kimariji { position:relative; display:grid; justify-items:center; gap:4px; padding:10px 0; }
+  .drill-kimariji-text { font:700 clamp(30px,5vw,46px)/1.25 'Shippori Mincho',serif;
+    letter-spacing:.12em; color:#26362e; }
+  .drill-kimariji-note { color:#6b7a6c; font:500 12px/1.4 sans-serif; letter-spacing:.06em; }
+  .drill-note { margin:8px 0 0; color:#5c6b5f; font:500 12px/1.5 serif; }
+
   .paper-choice input:checked + .course-card { border-color:#a94732; box-shadow:0 0 0 2px #ead29a,0 5px 10px #1116; }
   .paper-choice input:checked + .course-card::after { content:'✓'; position:absolute; right:5px; top:5px;
     border:1px solid #f5dfbc; background:#923a29; color:white; font:bold 13px/20px sans-serif; width:20px; }

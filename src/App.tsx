@@ -12,6 +12,10 @@ import { useEffect, useRef, useState } from 'react';
 import {
   cardChoices,      // 枚数指定で選べる枚数（10/25/50/75/100）
   classicDurations, // 100首モードで選べる持ち時間（30/60/90秒）
+  defaultDrillCards,
+  defaultDrillOrder,
+  drillCardChoices,
+  drillOrders,
   competitionKeys,  // 競技キーの一覧 ['hundred', 'target', 'fixed']
   firstMode,        // 最初に選ばれている難易度
   levels,           // 難易度ごとの点数や説明文
@@ -20,8 +24,8 @@ import {
   timeChoices,      // 固定時間で選べる秒数
   verseModes,       // 難易度キーの一覧
 } from './game-rules';
-import type { Competition, VerseMode } from './game-rules';
-import { oneOf, useStoredSetting } from './hooks';
+import type { Competition, DrillOrder, VerseMode } from './game-rules';
+import { isBoolean, oneOf, useStoredSetting } from './hooks';
 import { loadPlayerName, savePlayerName } from './local-store';
 import { handleMenuKey } from './keyboard';
 import { usePresence } from './use-presence';
@@ -152,6 +156,19 @@ export function App() {
   /** 競技かるたモードの札の大きさ。 */
   const [karutaCardSize, setKarutaCardSize] = useStoredSetting<KarutaCardSize>(
     'karutaCardSize', karutaDefaultCardSize, oneOf(karutaCardSizes.map(item => item.key)));
+  /**
+   * 札を覚える練習モードか。
+   *
+   * 採点なし・ランキング対象外です。決まり字だけを見せて続きを打ち、
+   * 覚えていない札（間違えた札）から順に出します。
+   */
+  const [drill, setDrill] = useStoredSetting<boolean>('drill', false, isBoolean);
+  /** 練習で出す札の並べ方（苦手から／決まり字が短い順など）。 */
+  const [drillOrder, setDrillOrder] = useStoredSetting<DrillOrder>(
+    'drillOrder', defaultDrillOrder, oneOf(drillOrders.map(item => item.key)));
+  /** 練習で出す札の枚数。 */
+  const [drillCards, setDrillCards] = useStoredSetting<number>(
+    'drillCards', defaultDrillCards, oneOf(drillCardChoices));
   /** プレイ中に開く音の設定パネルが開いているか。 */
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -165,15 +182,22 @@ export function App() {
 
   const audio = useAudio(playing);
   /** 設定値から決まる、今回のプレイ条件（制限時間や枚数など）。 */
-  const setup = describeRound({ competition, mode, seconds, cardTarget, fixedSeconds });
+  /*
+   * 練習モードは100首モードの遊び方です。
+   * 前回の設定が競技かるたなどでも練習として動くよう、競技を100首に寄せてから組み立てます。
+   */
+  const activeCompetition: Competition = drill ? 'hundred' : competition;
+  const setup = describeRound({
+    competition: activeCompetition, mode, seconds, cardTarget, fixedSeconds, drill, drillOrder, drillCards,
+  });
   /** 競技かるたモードか。画面の作りが根本的に違うので分けて扱います。 */
-  const karuta = competition === 'karuta';
+  const karuta = activeCompetition === 'karuta';
   /** いま選んでいる難易度の詳細（点数・説明文）。 */
   const level = levels[mode];
 
   /** 1回のプレイの進行（入力判定・点数・次の札へ進む処理など）。 */
   const round = useRound({
-    screen, setScreen, setup, mode, enabled: competition !== 'karuta',
+    screen, setScreen, setup, mode, enabled: activeCompetition !== 'karuta',
     soundOn: audio.soundOn, voiceOn: audio.voiceOn,
     audioRef: audio.audioRef, cardRef, boardRef,
   });
@@ -182,7 +206,7 @@ export function App() {
   const karutaRound = useKaruta({
     screen, setScreen,
     // 競技かるたモード以外では止めます（use-round とは表裏の関係です）。
-    enabled: competition === 'karuta',
+    enabled: activeCompetition === 'karuta',
     cardCount: karutaCards,
     roundSeconds: karutaSeconds,
     readSpeed: karutaSpeed,
@@ -211,7 +235,7 @@ export function App() {
   /** 結果をサーバーへ送り、その状態（送信中・成功・失敗）を管理します。 */
   const submission = useRankingSubmission({
     // 競技かるたモードは専用の状態から送ります。
-    finished, endless: karuta ? false : setup.endless, competition,
+    finished, endless: karuta ? false : setup.endless, competition: activeCompetition,
     mode,
     limit: karuta ? karutaCards : setup.rankingLimit,
     done: karuta ? karutaRound.done : round.done,
@@ -360,9 +384,11 @@ export function App() {
   /** 今回の順位（1位なら1、圏外なら0）。 */
   const placement = placementOf(submission.rows, resultId);
   /** 開始待ち画面に出す条件の説明文。 */
-  const conditionText = setup.classic
-    ? (setup.endless ? '時間無制限' : '持ち時間 ' + seconds + '秒')
-    : (setup.timeAttack ? cardTarget + '枚の完走タイムを競います' : fixedSeconds + '秒間のクリア枚数を競います');
+  const conditionText = setup.drill
+    ? drillCards + '枚を練習します（採点なし）'
+    : setup.classic
+      ? (setup.endless ? '時間無制限' : '持ち時間 ' + seconds + '秒')
+      : (setup.timeAttack ? cardTarget + '枚の完走タイムを競います' : fixedSeconds + '秒間のクリア枚数を競います');
   /**
    * 設定画面の下部に出す説明文。
    * 点数ルールは1文ずつの配列で受け取り、1文を1行として表示します。
@@ -373,9 +399,15 @@ export function App() {
         `制限時間は${karutaSeconds}秒です。打ち切るまで、正しい札かどうかは分かりません。`,
         'ミスしたときは Backspace で入力を取り消して、打ち直せます。',
       ]
-    : setup.endless
-      ? ['採点なしで100首を練習できます。途中でやめるときは Esc を押します。']
-      : scoringHelpText({
+    : setup.drill
+      ? [
+          '決まり字（その札だと分かる先頭の文字）だけを見せます。続きを思い出して打ちましょう。',
+          drillOrders.find(item => item.key === drillOrder)?.help ?? '',
+          '間違えた札は端末に記録され、次回「苦手から」で先に出ます。採点とランキングはありません。',
+        ].filter(Boolean)
+      : setup.endless
+        ? ['採点なしで100首を練習できます。途中でやめるときは Esc を押します。']
+        : scoringHelpText({
           mode, level, extendTime: setup.extendTime,
           bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower',
           roundSeconds: setup.roundSeconds,
@@ -402,7 +434,7 @@ export function App() {
 
       {/* 画面2：開始待ち。条件を確認して Enter で始めます。 */}
       {screen === 'ready' && (
-        <ReadyScreen matchLabel={setup.matchLabel} levelLabel={level.label}
+        <ReadyScreen matchLabel={setup.matchLabel} levelLabel={setup.drill ? '決まり字だけを見て打つ' : level.label}
                      conditionText={conditionText}
                      onBegin={beginRound} onBack={() => setScreen('settings')} />
       )}
@@ -438,6 +470,12 @@ export function App() {
                 onChangeKarutaSpeed={setKarutaSpeed}
                 onChangeKarutaDisplay={setKarutaDisplay}
                 onChangeKarutaCardSize={setKarutaCardSize}
+                drill={drill}
+                onToggleDrill={next => { setDrill(next); /* 練習は100首モードの遊び方なので、競技も切り替えます */ if (next) setCompetition('hundred'); }}
+                drillOrder={drillOrder}
+                drillCards={drillCards}
+                onChangeDrillOrder={setDrillOrder}
+                onChangeDrillCards={setDrillCards}
                 onToggleSoundOpen={() => setSettingsOpen(open => !open)}
                 onToggleSound={audio.toggleSound}
                 onToggleMusic={audio.toggleMusic}
@@ -483,7 +521,7 @@ export function App() {
                   <span className="board-progress">
                     {karuta
                       ? <>競技かるた</>
-                      : <>{level.label}{playing && `　${round.done + 1}枚目`}</>}
+                      : <>{setup.drill ? '札を覚える練習' : level.label}{playing && `　${round.done + 1}枚目`}</>}
                   </span>
                 </div>
               )}
@@ -534,11 +572,26 @@ export function App() {
 
                     {/* 「上の句」「下の句」など、いま打つ範囲の見出し */}
                     <span className="half-label">
-                      {round.hiddenGuide ? '下の句を思い出して入力' : round.halfName}
+                      {round.drill
+                        ? '決まり字だけを見て、続きを打つ'
+                        : round.hiddenGuide ? '下の句を思い出して入力' : round.halfName}
                     </span>
 
+                    {/*
+                      練習モード：決まり字（その札だと分かる先頭の文字）だけを見せます。
+                      続きは自分で思い出して打つので、覚える練習になります。
+                    */}
+                    {round.drill && (
+                      <div className="poem-upper active-verse drill-kimariji">
+                        <span className="drill-kimariji-text">{round.kimariji}</span>
+                        <small className="drill-kimariji-note">
+                          {`残り ${Math.max(0, round.guideLength - round.typed.length)} 打`}
+                        </small>
+                      </div>
+                    )}
+
                     {/* 歌の本文。難易度によって1行だけ／2行まとめて表示します。 */}
-                    {round.visibleLines.map(line => (
+                    {!round.drill && round.visibleLines.map(line => (
                       <div key={line} className="poem-upper active-verse">
                         <VerseText round={round} line={line} />
                       </div>
@@ -570,6 +623,7 @@ export function App() {
                   score={karuta ? karutaRound.score : round.score}
                   totalCards={karuta ? karutaCards : setup.deckSize}
                   endless={karuta ? false : setup.endless}
+                  drill={setup.drill}
                   timeAttack={karuta ? false : setup.timeAttack}
                   fixedTime={karuta ? false : setup.fixedTime}
                   cardTarget={cardTarget} fixedSeconds={fixedSeconds}
