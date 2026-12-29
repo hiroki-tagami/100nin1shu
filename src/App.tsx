@@ -221,6 +221,8 @@ export function App() {
     averageKpm: karuta ? karutaRound.measured.kpm : round.measured.kpm,
     mistakes: karuta ? karutaRound.mistakes : round.mistakes,
     correct: karuta ? karutaRound.correctKeys : round.correctKeys,
+    // スコアは保存せず、この入力からサーバー側でも計算し直せるようにします。
+    inputs: karuta ? karutaRound.inputs : round.inputs,
     name: publicName(name), revision,
   });
 

@@ -5,7 +5,7 @@
 // 自分の記録があれば、その行まで自動でスクロールして目立たせます。
 
 import { useLayoutEffect, useRef } from 'react';
-import { formatAchievedAt } from '../format';
+import { formatAchievedAt, formatScore } from '../format';
 import { formatMissRate, formatModeLabel, formatSpeed } from './ranking-labels';
 import type { RecordRow, SpeedMetric } from '../types';
 
@@ -88,7 +88,7 @@ function RankingRow({ row, index, current, speedMetric }: {
         ? <b className="rank-speed-main">
             {formatSpeed(row, speedMetric)}<small> 打/分</small>
           </b>
-        : <b>{row.score.toLocaleString()}<small> pt</small></b>}
+        : <b>{formatScore(row.score)}<small> pt</small></b>}
 
       {/* 完走した枚数。固定時間チャレンジでは「何枚打てたか」が成績そのものです */}
       <span className="rank-detail rank-cards">{row.completed}<small> 枚</small></span>
@@ -97,7 +97,7 @@ function RankingRow({ row, index, current, speedMetric }: {
       {speedMetric
         // 速度ランキングではスコアを小さく添えます（難易度の重みが違うため参考値）
         ? <span className="rank-detail rank-score" data-label="スコア">
-            {row.score.toLocaleString()} <small>pt</small>
+            {formatScore(row.score)} <small>pt</small>
           </span>
         : <span className="rank-detail rank-speed" data-label="速度">
             {formatSpeed(row)} <small>打/分</small>

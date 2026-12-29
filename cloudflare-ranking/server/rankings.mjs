@@ -14,7 +14,8 @@ db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
     competition TEXT NOT NULL, mode TEXT NOT NULL, setting INTEGER NOT NULL,
     name TEXT NOT NULL, completed INTEGER NOT NULL, score INTEGER NOT NULL,
     time REAL NOT NULL, peakKpm INTEGER NOT NULL, averageKpm INTEGER NOT NULL,
-    mistakes INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL
+    mistakes INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL,
+    inputs TEXT
   );
   CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting);
   CREATE INDEX IF NOT EXISTS score_global ON records(score DESC);
@@ -24,6 +25,8 @@ db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
 // 既存 DB に mistakes / correct 列がない場合は追加する。
 try { db.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE records ADD COLUMN correct INTEGER NOT NULL DEFAULT 0'); } catch {}
+// スコアの計算に使った入力を保存する列。スコアそのものは保存せず、ここから計算し直せます。
+try { db.exec('ALTER TABLE records ADD COLUMN inputs TEXT'); } catch {}
 // 以前の版は列名を指定せず INSERT していたため、後から追加した mistakes / correct が
 // 末尾に並び、値が1つずつずれて保存されていた行がある。その行だけ正しい列へ戻す。
 try {
@@ -42,7 +45,7 @@ const origins = new Set((process.env.RANKING_ORIGINS || 'http://localhost:8080,h
 const order = `ORDER BY completed DESC,
   CASE WHEN competition='target' OR (competition='hundred' AND completed=100) THEN time ELSE 0 END ASC,
   score DESC, date ASC, id ASC LIMIT 10`;
-const cols = 'id,competition,mode,setting,name,completed,score,time,peakKpm,averageKpm,mistakes,correct,date';
+const cols = 'id,competition,mode,setting,name,completed,score,time,peakKpm,averageKpm,mistakes,correct,date,inputs';
 const exact = 'competition=? AND mode=? AND setting=?';
 /**
  * 順位を分ける条件（WHERE 句）を作ります。
@@ -57,17 +60,17 @@ function boardWhere(group) {
   if (group.length === 3) return { where: exact, params: group };
   return { where: 'competition=? AND mode=?', params: group };
 }
-// 1つの条件（競技・難易度・枚数）で残す件数。総合ランキングの表示件数に合わせます。
-// 10件に絞ると、11位以下に落ちた記録が総合ランキングからも消えてしまっていました。
-const keepOrder = order.replace('LIMIT 10', 'LIMIT 100');
+// 1つの条件（競技・難易度・枚数）で残す件数。
+// スコアの計算方法を変えたときに再計算できるよう、多めに残します。
+const keepOrder = order.replace('LIMIT 10', 'LIMIT 1000');
 // 速度ランキングに載せる最低枚数。1〜2枚だけの記録は、たまたま速い瞬間が出やすいため外します。
 const speedRankingMinCards = 5;
 const find = db.prepare('SELECT owner,competition,mode,setting FROM records WHERE id=?');
 // 列名を明示して INSERT する。ALTER TABLE で後から足した列は物理的に末尾へ並ぶため、
 // 位置だけに頼ると mistakes / correct と date の順番がずれてデータが壊れる。
 const insert = db.prepare(`INSERT INTO records
-  (id,owner,revision,competition,mode,setting,name,completed,score,time,peakKpm,averageKpm,mistakes,correct,date)
-  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  (id,owner,revision,competition,mode,setting,name,completed,score,time,peakKpm,averageKpm,mistakes,correct,date,inputs)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 const rename = db.prepare('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?');
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 function board(competition, mode, limit, allowAll) {
@@ -98,6 +101,17 @@ function readPresence(body) {
   return client;
 }
 function integer(n, max) { return Number.isSafeInteger(n) && n >= 0 && n <= max; }
+/**
+ * スコアの計算に使った入力を、保存できる JSON 文字列にします。
+ * 形が違うものは保存しません（あとで計算し直せなくなるため）。
+ */
+function inputsJson(inputs) {
+  if (!inputs || typeof inputs !== 'object') return null;
+  const numbers = ['cards','keys','misses','seconds','multiplier','cardsPerMinute','keysPerCard','roundSeconds'];
+  if (!numbers.every(key => Number.isFinite(inputs[key]))) return null;
+  const json = JSON.stringify(inputs);
+  return json.length > 1000 ? null : json;
+}
 function buildGlobal(whereParts) {
   const conditions = [];
   const params = [];
@@ -105,7 +119,7 @@ function buildGlobal(whereParts) {
     if (value != null) { conditions.push(`${col}=?`); params.push(value); }
   }
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
-  return { sql: `SELECT ${cols} FROM records ${where} ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 100`, params };
+  return { sql: `SELECT ${cols} FROM records ${where} ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 1000`, params };
 }
 
 /**
@@ -119,20 +133,20 @@ function buildSpeed(metric) {
   const column = metric === 'peak' ? 'peakKpm' : 'averageKpm';
   return {
     sql: `SELECT ${cols} FROM records WHERE completed >= ?
-      ORDER BY ${column} DESC, completed DESC, date ASC, id ASC LIMIT 100`,
+      ORDER BY ${column} DESC, completed DESC, date ASC, id ASC LIMIT 1000`,
     params: [speedRankingMinCards],
   };
 }
 
 function save(data) {
   if (!data || typeof data !== 'object') fail(400, '記録が不正です');
-  const {competition, mode, limit, id, token, revision, name, completed, score, time, peakKpm, averageKpm, mistakes, correct} = data;
+  const {competition, mode, limit, id, token, revision, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, inputs} = data;
   const group = board(competition, mode, limit, false);
   if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id) || typeof token !== 'string' ||
       !/^[a-f0-9]{64}$/.test(token) || !integer(revision, 1000000) || !integer(mistakes, 1e7) || !integer(correct, 1e7) ||
       typeof name !== 'string' || !name.trim() || name.length > 12 || /[\u0000-\u001f\u007f]/u.test(name) ||
       !integer(completed, competition === 'fixed' ? 100000 : 100) || (competition === 'target' && completed !== limit) ||
-      !integer(score, 1e9) || !Number.isFinite(time) || time <= 0 || !integer(peakKpm, 1e7) || !integer(averageKpm, 1e7)) fail(400, '記録が不正です');
+      !integer(score, 1e12) || !Number.isFinite(time) || time <= 0 || !integer(peakKpm, 1e7) || !integer(averageKpm, 1e7)) fail(400, '記録が不正です');
   const owner = createHash('sha256').update(token).digest('hex');
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -146,7 +160,7 @@ function save(data) {
       // 得点・タイムは初回確定。遅れて届いた古い名前で上書きしない。
       rename.run(name.trim(), revision, id, revision);
     } else {
-      insert.run(id,owner,revision,...group,name.trim(),completed,score,time,peakKpm,averageKpm,mistakes,correct,Date.now());
+      insert.run(id,owner,revision,...group,name.trim(),completed,score,time,peakKpm,averageKpm,mistakes,correct,Date.now(),inputsJson(inputs));
     }
     const key = boardWhere(group);
     db.prepare(`DELETE FROM records WHERE ${key.where} AND id NOT IN (SELECT id FROM records WHERE ${key.where} ${keepOrder})`)

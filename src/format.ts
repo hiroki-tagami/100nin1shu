@@ -31,6 +31,22 @@ export function formatAchievedAt(date: number | undefined) {
   return `${at.getFullYear()}/${pad(at.getMonth() + 1)}/${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
+/**
+ * 点数の表示。1万以上は「1755万」のように丸めます。
+ *
+ * 速さの倍率を3乗にしたため、記録によっては1,000万点を超えます。
+ * 桁区切りのままだとランキング表の列に収まらず折り返すため、
+ * 読みやすさを優先して万・億の単位にまとめます。
+ */
+export function formatScore(score: number) {
+  if (!Number.isFinite(score)) return '—';
+  const value = Math.round(score);
+  if (Math.abs(value) >= 1e8) return (value / 1e8).toFixed(1) + '億';
+  if (Math.abs(value) >= 1e7) return Math.round(value / 1e4).toLocaleString() + '万';
+  if (Math.abs(value) >= 1e4) return (value / 1e4).toFixed(1) + '万';
+  return value.toLocaleString();
+}
+
 /** 16進数のランダム文字列を作ります。記録のIDに使います。 */
 export function randomHex(bytes: number) {
   /** 暗号学的に安全な乱数。他人が推測できないIDを作るために使います。 */

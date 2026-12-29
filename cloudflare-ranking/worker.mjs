@@ -3,10 +3,10 @@ import { DurableObject } from 'cloudflare:workers';
 // karuta は競技かるたモード。設定値は並べる札の枚数です。
 const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [30, 60, 150, 300, 600], karuta: [5, 10, 15, 25] };
 const modes = ['upper', 'lower', 'full', 'split', 'recall'];
-const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date';
+const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date, inputs';
 // 列名を明示して INSERT する。ALTER TABLE で後から足した列は物理的に末尾へ並ぶため、
 // 位置だけに頼ると mistakes / correct と date の順番がずれてデータが壊れる。
-const insertColumns = '(id, owner, revision, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date)';
+const insertColumns = '(id, owner, revision, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date, inputs)';
 const condition = 'competition = ? AND mode = ? AND setting = ?';
 
 /**
@@ -29,7 +29,7 @@ const order = `ORDER BY completed DESC, CASE WHEN competition = 'target' OR
   (competition = 'hundred' AND completed = 100) THEN time ELSE 0 END ASC,
   score DESC, date ASC, id ASC LIMIT 10`;
 // 総合ランキング用：スコアのみでソート。
-const globalOrder = 'ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 100';
+const globalOrder = 'ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 1000';
 /**
  * 速度ランキング用：速さだけを見る表。
  *
@@ -38,11 +38,11 @@ const globalOrder = 'ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT
  * ただし1〜2枚だけ打った記録は、たまたま速い瞬間が出やすいため対象外にします
  * （speedRankingMinCards 枚以上のみ）。
  */
-const speedOrder = (column) => `ORDER BY ${column} DESC, completed DESC, date ASC, id ASC LIMIT 100`;
+const speedOrder = (column) => `ORDER BY ${column} DESC, completed DESC, date ASC, id ASC LIMIT 1000`;
 // 速度ランキングに載せる最低枚数。
 const speedRankingMinCards = 5;
 // 1つの条件（競技・難易度・枚数）で残す件数。総合ランキングの表示件数に合わせます。
-const keepPerBoard = 100;
+const keepPerBoard = 1000;
 // 参加中の人数を数えるときの有効期間。最後の通信からこの時間を過ぎたら退室とみなす。
 const presenceTtlMs = 60_000;
 
@@ -57,6 +57,17 @@ function checkBoard(competition, mode, limit, allowAll = false) {
 }
 function checkFilter(value, list) { return value && list.includes(value) ? value : undefined; }
 function integer(n, max) { return Number.isSafeInteger(n) && n >= 0 && n <= max; }
+/**
+ * スコアの計算に使った入力を、保存できる JSON 文字列にします。
+ * 形が違うものは保存しません（あとで計算し直せなくなるため）。
+ */
+function inputsJson(inputs) {
+  if (!inputs || typeof inputs !== 'object') return null;
+  const numbers = ['cards', 'keys', 'misses', 'seconds', 'multiplier', 'cardsPerMinute', 'keysPerCard', 'roundSeconds'];
+  if (!numbers.every(key => Number.isFinite(inputs[key]))) return null;
+  const json = JSON.stringify(inputs);
+  return json.length > 1000 ? null : json;
+}
 
 async function readRecord(request) {
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') throw new InputError(415, 'JSONが必要です');
@@ -82,7 +93,7 @@ async function readRecord(request) {
   if (typeof row.id !== 'string' || !/^[0-9a-f]{32}$/.test(row.id) ||
       typeof row.token !== 'string' || !/^[0-9a-f]{64}$/.test(row.token) ||
       typeof row.name !== 'string' || !row.name.trim() || row.name.length > 12 || /[\u0000-\u001f\u007f]/u.test(row.name) ||
-      !integer(row.revision, 1e6) || !integer(row.mistakes, 1e7) || !integer(row.correct, 1e7) || !integer(row.score, 1e9) ||
+      !integer(row.revision, 1e6) || !integer(row.mistakes, 1e7) || !integer(row.correct, 1e7) || !integer(row.score, 1e12) ||
       !Number.isFinite(row.time) || row.time <= 0 || !integer(row.completed, row.competition === 'fixed' ? 100000 : 100) ||
       (row.competition === 'target' && row.completed !== row.limit) ||
       !integer(row.peakKpm, 1e7) || !integer(row.averageKpm, 1e7)) throw new InputError(400, '記録が不正です');
@@ -118,7 +129,8 @@ export class Rankings extends DurableObject {
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL, competition TEXT NOT NULL,
       mode TEXT NOT NULL, setting INTEGER NOT NULL, name TEXT NOT NULL, completed INTEGER NOT NULL,
       score INTEGER NOT NULL, time REAL NOT NULL, peakKpm INTEGER NOT NULL, averageKpm INTEGER NOT NULL,
-      mistakes INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL
+      mistakes INTEGER NOT NULL DEFAULT 0, correct INTEGER NOT NULL DEFAULT 0, date INTEGER NOT NULL,
+      inputs TEXT
     )`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS board ON records(competition, mode, setting)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS score_global ON records(score DESC)');
@@ -134,6 +146,8 @@ export class Rankings extends DurableObject {
       const columns = this.sql.exec("SELECT name FROM pragma_table_info('records')").toArray().map(r => r.name);
       if (!columns.includes('mistakes')) this.sql.exec('ALTER TABLE records ADD COLUMN mistakes INTEGER NOT NULL DEFAULT 0');
       if (!columns.includes('correct')) this.sql.exec('ALTER TABLE records ADD COLUMN correct INTEGER NOT NULL DEFAULT 0');
+      // スコアの計算に使った入力を保存する列。スコアそのものは保存せず、ここから計算し直せます。
+      if (!columns.includes('inputs')) this.sql.exec('ALTER TABLE records ADD COLUMN inputs TEXT');
       this.repairMisplacedColumns();
     } catch {
       // テーブルがまだ存在しない場合など、無視して後続の CREATE TABLE に任せる。
@@ -211,8 +225,8 @@ export class Rankings extends DurableObject {
         this.sql.exec('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?',
           row.name.trim(), row.revision, row.id, row.revision);
       } else {
-        this.sql.exec(`INSERT INTO records ${insertColumns} VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, row.id, owner, row.revision, ...group,
-          row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, row.mistakes, row.correct, Date.now());
+        this.sql.exec(`INSERT INTO records ${insertColumns} VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, row.id, owner, row.revision, ...group,
+          row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, row.mistakes, row.correct, Date.now(), inputsJson(row.inputs));
         const { where, params } = boardWhere(group);
         // 残す件数は「総合ランキング」の表示件数（100件）に合わせます。
         // 10件に絞ると、11位以下に落ちた記録が総合ランキングから消えてしまっていました。

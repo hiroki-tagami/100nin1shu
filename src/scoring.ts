@@ -5,23 +5,29 @@
 //
 // 得点の式（すべての競技・難易度で共通）:
 //
-//   得点 = Σ 1枚ごとの得点
+//   得点 = 点数の土台
+//        × 難易度（1枚の価値）
+//        × 時間の厳しさ
+//        × 速さの倍率
+//        × 正確さ
+//        × 達成の割合（枚数 ÷ 難易度ごとの基準枚数）
 //
-// 1枚ごとの得点 = 正打数
-//              × 1打の基本点
-//              × 難易度の倍率
-//              × 時間の厳しさ
-//              × 速さの倍率
-//              × 正確さ
+// 「打った量（正打数）」ではなく「速さ」を土台にしているのが要点です。
+// 打数をそのまま足すと、100首のような長い競技だけが極端に高くなるため、
+// 枚数は「基準に対してどれだけ打てたか」の割合として効かせます。
 //
-// 難易度・制限時間・枚数のどれを変えても、この1本の式で説明できます。
+// 難易度ごとの基準枚数（cardsPerMinute）があるので、句だけの難易度で
+// たくさん打てても、一首で少なくしか打てなくても、同じ土俵で比べられます。
 
 import {
+  hundredReferenceSeconds,
   missPenaltyRate,
-  pointsPerKey,
+  referenceCardKeys,
   referenceKpm,
   referenceSeconds,
-  speedRateLinearKpm,
+  scoreBase,
+  scoreMax,
+  speedRateExponent,
   speedRateMax,
   speedRateMin,
   speedWindowMs,
@@ -29,6 +35,7 @@ import {
   timePressureMax,
   timePressureMin,
 } from './game-rules';
+import type { ScoreInputs } from './types';
 
 /** 1回のプレイで測ったタイピング成績。 */
 export type TypingMetrics = {
@@ -79,47 +86,90 @@ export function timePressure(seconds: number) {
 }
 
 /**
+ * 100首モードの時間の厳しさ。
+ *
+ * 持ち時間（60秒など）ではなく、実測の経過時間を hundredReferenceSeconds と
+ * 比べます。100首を速く打ち切るほど高い倍率になります。
+ */
+export function hundredPressure(seconds: number) {
+  if (!(seconds > 0)) return 1;
+  return Math.min(timePressureMax, Math.max(timePressureMin, hundredReferenceSeconds / seconds));
+}
+
+/**
  * 速さを倍率にします。
  *
- *   ・150正打/分まで … 基準に比例（75で0.5、150で1.0、300で2.0）
- *   ・300を超えた分  … 2 + log₂(kpm ÷ 300) でゆるやかに増加
- *   ・600以上        … 上限の3.0
+ *   倍率 = (kpm ÷ 200)³     上限は (1530 ÷ 200)³ = 447.7
  *
- * 300までを比例のまま残しているのは、ふつうの速さの記録どうしの比較を
- * 変えないためです。300を超えると倍率を対数にしているのは、速度の差が
- * そのまま倍率の差になると、速い人どうしの差だけが極端に開くからです。
- * 上限を置いているのは、1枚あたりの速さが数千正打/分になる競技
- * （枚数指定タイムアタックなど）で倍率が壊れないようにするためです。
+ *   150基礎   … ×0.42
+ *   200一般   … ×1.00（ここが基準）
+ *   300スムーズ… ×3.38
+ *   400速い   … ×8.00
+ *   503超高速 … ×15.9
+ *   1530最速  … ×447.7（上限）
+ *
+ * 基準の200正打/分は、日本語ローマ字入力で「日常的なPC入力に支障がない水準」の
+ * 目安です。上限の1,530正打/分（306 WPM）は、2024年に出たバーストの世界最速記録です。
  */
 export function speedRate(kpm: number) {
   if (!(kpm > 0)) return speedRateMin;
-  if (kpm <= speedRateLinearKpm) {
-    const rate = kpm / referenceKpm;
-    return Math.min(speedRateMax, Math.max(speedRateMin, rate));
-  }
-  const curved = 2 + Math.log2(kpm / speedRateLinearKpm);
-  return Math.min(speedRateMax, curved);
+  const rate = (kpm / referenceKpm) ** speedRateExponent;
+  return Math.min(speedRateMax, Math.max(speedRateMin, rate));
 }
 
 /**
  * 正確さを倍率にします（missPenaltyRate〜1）。
- * ミス率 0% で1倍、50%で0.6倍、100%で0.4倍です。
+ *
+ * ミス率0%で1倍、100%で missPenaltyRate（0.2）まで下がります。
+ * 速い人ほど1回のミスが痛いので、√(速度比) で重みを付けます。
+ *
+ *   200正打/分・ミス5%  … ×0.960（従来どおり）
+ *   503正打/分・ミス5%  … ×0.908（1.6倍重い）
+ *   503正打/分・ミス20% … ×0.633
  */
-export function accuracyRate(missRatePercent: number) {
+export function accuracyRate(missRatePercent: number, kpm = referenceKpm) {
   /** 0〜1に直したミス率。 */
   const rate = Math.min(1, Math.max(0, missRatePercent / 100));
-  return 1 - rate * (1 - missPenaltyRate);
+  /** 速さによる重み。200正打/分で1.0、503で約1.59になります。 */
+  const weight = Math.sqrt(Math.max(0.01, kpm / referenceKpm));
+  return Math.max(missPenaltyRate, 1 - rate * (1 - missPenaltyRate) * weight);
+}
+
+/**
+ * 難易度の実効倍率を求めます。
+ *
+ * 「句だけ」は1枚あたりの打数が一首の半分ほどなので、同じ枚数を打っても
+ * 1枚の価値は軽くなります。難易度の倍率に、1枚あたりの打数の比の平方根を
+ * 掛けて補正します（平方根にしているのは、補正しすぎると句だけの難易度が
+ * 一首と同点になり、難易度を選ぶ意味がなくなるためです）。
+ *
+ *   上の句のみ（32打） … ×1.40
+ *   下の句のみ（31打） … ×1.43
+ *   一首・分割・暗唱（63打）… ×1.00
+ */
+export function difficultyRate(multiplier: number, keysPerCard: number) {
+  if (!(keysPerCard > 0)) return multiplier;
+  return multiplier * Math.sqrt(referenceCardKeys / keysPerCard);
+}
+
+/** 達成の割合。難易度ごとの基準枚数に対して、どれだけ打てたかを表します。 */
+export function achievementRate(cards: number, cardsPerMinute: number, seconds: number) {
+  if (!(cardsPerMinute > 0) || !(seconds > 0)) return 0;
+  /** その難易度で、その時間なら何枚打てるのが標準か。 */
+  const expected = cardsPerMinute * seconds / 60;
+  if (!(expected > 0)) return 0;
+  return cards / expected;
 }
 
 /** 点数の内訳（結果画面に出す「根拠」）。 */
 export type ScoreBreakdown = {
-  /** 札ごとの得点と、そこで使った倍率。 */
+  /** 札ごとの記録（結果画面の「1枚あたり」と速度の表示に使います）。 */
   cards: {
     /** 正しく打ったキー数。 */
     keys: number;
     /** この札で入った点。 */
     points: number;
-    /** 難易度の倍率。 */
+    /** 難易度の実効倍率（1枚の価値）。 */
     difficulty: number;
     /** 時間の厳しさ（制限時間から決まる倍率）。 */
     pressure: number;
@@ -127,33 +177,40 @@ export type ScoreBreakdown = {
     speed: number;
     /** 正確さの倍率。 */
     accuracy: number;
+    /** 達成の割合（この札のぶん）。 */
+    achievement: number;
   }[];
   /** 使った制限時間（秒）。時間の厳しさの根拠です。 */
   roundSeconds: number;
-  /**
-   * プレイ全体の平均倍率（札ごとの平均）。
-   * 倍率は「基準の得点にいくつ掛かったか」を表します。
-   * 下の contribution と合わせて、どの項目で何点ぶん稼いだかを出せます。
-   */
+  /** プレイ全体で使った倍率。 */
   difficulty: number;
   pressure: number;
   speed: number;
   accuracy: number;
+  /** 達成の割合（枚数 ÷ 基準枚数）。 */
+  achievement: number;
+  /** プレイ全体の平均速度（正打/分）。 */
+  kpm: number;
+  /** ミス率（%）。 */
+  missRate: number;
+  /** 打った枚数。 */
+  cards_done: number;
   /**
    * 項目ごとの「稼いだ点数」。
    *
    * 得点は倍率の掛け算なので、単純に分け合うことはできません。
-   * そこで「その倍率だけを 1.0 に戻したときの得点の差」を、その項目の寄与とします。
-   * base ＋ difficulty ＋ pressure ＋ speed ＋ accuracy が、
+   * そこで土台から順に1つずつ掛けていき、掛ける前と後の差をその項目の寄与とします。
+   * base ＋ difficulty ＋ pressure ＋ speed ＋ accuracy ＋ achievement が
    * ほぼ実際の得点に一致します（丸めのぶんだけずれます）。
    */
   contribution: {
-    /** 倍率をすべて 1.0 としたときの「打った量」ぶんの点。 */
+    /** 倍率をすべて 1.0 としたときの点（点数の土台）。 */
     base: number;
     difficulty: number;
     pressure: number;
     speed: number;
     accuracy: number;
+    achievement: number;
   };
 };
 
@@ -161,107 +218,147 @@ export type ScoreBreakdown = {
 export function emptyBreakdown(roundSeconds = 0): ScoreBreakdown {
   return {
     cards: [], roundSeconds,
-    difficulty: 1, pressure: 1, speed: 1, accuracy: 1,
-    contribution: { base: 0, difficulty: 0, pressure: 0, speed: 0, accuracy: 0 },
+    difficulty: 1, pressure: 1, speed: 1, accuracy: 1, achievement: 0,
+    kpm: 0, missRate: 0, cards_done: 0,
+    contribution: { base: 0, difficulty: 0, pressure: 0, speed: 0, accuracy: 0, achievement: 0 },
   };
 }
 
-/**
- * 札ごとの記録から、プレイ全体の内訳をまとめます。
- * 倍率は「点数への効き方が同じ」なので、単純な平均ではなく正打数で重み付けします。
- */
-export function summarizeBreakdown(
-  cards: ScoreBreakdown['cards'],
-  roundSeconds: number,
-): ScoreBreakdown {
-  if (!cards.length) return emptyBreakdown(roundSeconds);
-  /** 重み（正打数）の合計。 */
-  const weight = cards.reduce((sum, card) => sum + card.keys, 0) || 1;
-  /** 正打数で重み付けした平均。 */
-  const average = (pick: (card: ScoreBreakdown['cards'][number]) => number) =>
-    cards.reduce((sum, card) => sum + pick(card) * card.keys, 0) / weight;
-  return {
-    cards,
-    roundSeconds,
-    difficulty: average(card => card.difficulty),
-    pressure: average(card => card.pressure),
-    speed: average(card => card.speed),
-    accuracy: average(card => card.accuracy),
-    contribution: contributionOf(cards),
-  };
-}
+/** 1回のプレイの結果から得点を計算するための入力。 */
+export type RoundScoreOptions = ScoreInputs;
 
 /**
- * 項目ごとの寄与点を求めます。
- *
- * 倍率は掛け算なので、素の点数を単純に分け合うことはできません。
- * そこで「打った量 → 難易度 → 時間 → 速さ → 正確さ」の順に1つずつ掛けていき、
- * 掛ける前と後の差を、その項目が増やした点とします。
- * 差をすべて足すと、実際の得点に一致します（丸めのぶんだけずれます）。
+ * 計算に使った入力を、保存できる形に整えます。
+ * スコアは保存せず、この入力から毎回計算し直します。
  */
-function contributionOf(cards: ScoreBreakdown['cards']) {
-  /** 項目ごとの合計。 */
-  const total = { base: 0, difficulty: 0, pressure: 0, speed: 0, accuracy: 0 };
-  for (const card of cards) {
-    /** 打った量だけの点。ここから倍率を1つずつ掛けていきます。 */
-    let running = card.keys * pointsPerKey;
-    total.base += running;
-    const steps: [keyof typeof total, number][] = [
-      ['difficulty', card.difficulty],
-      ['pressure', card.pressure],
-      ['speed', card.speed],
-      ['accuracy', card.accuracy],
-    ];
-    for (const [key, rate] of steps) {
-      const next = running * rate;
-      total[key] += next - running;
-      running = next;
-    }
+export function scoreInputsOf(options: RoundScoreOptions): ScoreInputs {
+  const inputs: ScoreInputs = {
+    cards: options.cards,
+    keys: options.keys,
+    misses: options.misses,
+    seconds: options.seconds,
+    multiplier: options.multiplier,
+    cardsPerMinute: options.cardsPerMinute,
+    keysPerCard: options.keysPerCard,
+    roundSeconds: options.roundSeconds,
+  };
+  if (options.hundredMode) {
+    inputs.hundredMode = true;
+    inputs.hundredSeconds = options.hundredSeconds ?? options.seconds;
   }
-  return {
-    base: Math.round(total.base),
-    difficulty: Math.round(total.difficulty),
-    pressure: Math.round(total.pressure),
-    speed: Math.round(total.speed),
-    accuracy: Math.round(total.accuracy),
-  };
+  if (options.boardCards != null) inputs.boardCards = options.boardCards;
+  if (options.deckCards != null) inputs.deckCards = options.deckCards;
+  if (options.finishRequired) inputs.finishRequired = true;
+  return inputs;
 }
 
-/** 1枚の札を打ったときの得点と、その内訳。 */
-export type CardScore = {
-  /** この札で入った点。 */
-  points: number;
-  /** 正しく打ったキー数。 */
-  keys: number;
-  /** 使った倍率（画面に根拠を出すため）。 */
-  difficulty: number;
-  pressure: number;
-  speed: number;
-  accuracy: number;
-  /** この札を打つのにかかった速さ（正打/分）。 */
-  kpm: number;
-};
+/**
+ * 達成の割合を求めます。
+ *
+ * 競技によって「何をもって達成とするか」が違うので、ここで分けます。
+ *
+ *   ・かるた        … 盤面の枚数のうち何枚取れたか
+ *   ・枚数指定      … 打ち切るのが前提なので1.0（速さだけで競う）
+ *   ・固定時間      … 山札のうち何枚進めたか
+ *   ・100首         … 100首のうち何首打ち切ったか
+ *   ・そのほか      … 基準枚数に対して、その時間で何枚打てたか
+ *
+ * 「枚数 ÷ 基準枚数」を固定時間に使うと、速さの倍率と達成の割合が同じこと
+ * （速く打てた）を二重に評価してしまうため、山札の枚数で測ります。
+ */
+function achievementOf(
+  options: RoundScoreOptions,
+  cards: number,
+  cardsPerMinute: number,
+  seconds: number,
+) {
+  if (options.boardCards != null) {
+    return options.boardCards > 0 ? Math.max(0, cards) / options.boardCards : 0;
+  }
+  if (options.finishRequired) return cards > 0 ? 1 : 0;
+  if (options.hundredMode) return Math.max(0, cards) / 100;
+  if (options.deckCards != null) {
+    if (!(options.deckCards > 0)) return 0;
+    /*
+     * 山札をどれだけ進めたか。ただし0にはしません。
+     * 固定時間チャレンジは「短い時間で何枚打てるか」を競うので、山札100枚に対して
+     * 8枚でも「その時間で打てるだけ打った」評価が必要です。下限を0.25にして、
+     * 少数でも打てば点が残るようにします。
+     */
+    return Math.min(1, Math.max(0.25, Math.max(0, cards) / options.deckCards));
+  }
+  return achievementRate(cards, cardsPerMinute, seconds);
+}
 
-/** 1枚の札を打ったときの得点を計算します。 */
-export function scoreCard(options: {
-  /** 難易度の倍率。 */
-  difficulty: number;
-  /** 制限時間（秒）。 */
-  roundSeconds: number;
-  /** 正しく打ったキー数。 */
-  keys: number;
-  /** この札にかかった秒数。 */
-  seconds: number;
-  /** この札でミスしたか。 */
-  missed: boolean;
-}): CardScore {
-  const { difficulty, roundSeconds, keys, seconds } = options;
-  const { kpm, missRate } = typingMetrics(keys, options.missed ? 1 : 0, seconds);
-  const pressure = timePressure(roundSeconds);
+/**
+ * 1回のプレイの得点を計算します。
+ *
+ * 倍率を1つずつ掛けながら各項目の寄与も求めます。
+ * 寄与をすべて足すと、実際の得点にほぼ一致します。
+ */
+export function scoreRound(options: RoundScoreOptions) {
+  const { cards, keys, misses, seconds, multiplier, cardsPerMinute, keysPerCard } = options;
+  const { kpm, missRate } = typingMetrics(keys, misses, seconds);
+  const difficulty = difficultyRate(multiplier, keysPerCard);
+  const pressure = options.hundredMode
+    ? hundredPressure(options.hundredSeconds ?? options.roundSeconds)
+    : timePressure(options.roundSeconds);
   const speed = speedRate(kpm);
-  const accuracy = accuracyRate(Number(missRate));
-  const points = Math.round(keys * pointsPerKey * difficulty * pressure * speed * accuracy);
-  return { points, keys, difficulty, pressure, speed, accuracy, kpm };
+  const accuracy = accuracyRate(Number(missRate), kpm);
+  /**
+   * 達成の割合。
+   *
+   *   ・競技かるた … 盤面の枚数のうち何枚取れたか（全部取ると1.0）
+   *   ・100首モード … 100首のうち何首打ち切ったか（100首で1.0）
+   *   ・そのほか    … その難易度の基準枚数に対して、その時間で何枚打てたか
+   *
+   * かるたで取った枚数を時間で割ると、「速く全部取る」ことが速さの倍率と
+   * 達成の割合で二重に効いてしまうため、枚数の比だけで測ります。
+   */
+  const achievement = achievementOf(options, cards, cardsPerMinute, seconds);
+
+  /** 倍率を1つずつ掛けていく順番。 */
+  const steps: [keyof ScoreBreakdown['contribution'], number][] = [
+    ['difficulty', difficulty],
+    ['pressure', pressure],
+    ['speed', speed],
+    ['accuracy', accuracy],
+    ['achievement', achievement],
+  ];
+  const contribution = { base: scoreBase, difficulty: 0, pressure: 0, speed: 0, accuracy: 0, achievement: 0 };
+  let running = scoreBase;
+  for (const [key, rate] of steps) {
+    const next = running * rate;
+    contribution[key] = Math.round(next - running);
+    running = next;
+  }
+
+  /**
+   * 最終的な点数。世界最速を出したときの点（scoreMax）で頭打ちにします。
+   *
+   * 速さ・時間・達成の割合は掛け算なので、人間の速度を大きく超える記録
+   * （自動入力など）では何千万点にも跳ね上がります。上限を1か所に置くことで、
+   * ランキングが異常値で埋まるのを防ぎます。
+   */
+  const raw = Math.round(running);
+  const points = Math.min(scoreMax, Math.max(0, raw));
+  /** 上限に当たったか（内訳の表示に使います）。 */
+  const capped = raw > scoreMax;
+  /** 1枚あたりの点。内訳の「1枚あたり」表示に使います。 */
+  const perCard = cards > 0 ? Math.round(points / cards) : 0;
+  return {
+    points,
+    capped,
+    breakdown: {
+      cards: Array.from({ length: cards }, () => ({
+        keys: keysPerCard, points: perCard, difficulty, pressure, speed, accuracy, achievement,
+      })),
+      roundSeconds: options.roundSeconds,
+      difficulty, pressure, speed, accuracy, achievement,
+      kpm, missRate: Number(missRate), cards_done: cards,
+      contribution,
+    } satisfies ScoreBreakdown,
+  };
 }
 
 /**

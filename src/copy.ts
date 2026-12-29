@@ -12,8 +12,7 @@ import {
   recallLowerBonus,
   referenceKpm,
   referenceSeconds,
-  speedRateLinearKpm,
-  speedRateMax,
+  speedRateMaxKpm,
   timeBonusCeiling,
 } from './game-rules';
 import type { VerseMode } from './game-rules';
@@ -38,17 +37,17 @@ export function scoringHelpText(options: {
   return [
     formulaExplanation(level),
     pressureExplanation(),
-    `速さは${referenceKpm}正打/分で等倍、${speedRateLinearKpm}正打/分で2倍。そこから先はゆるやかに伸びて最大${speedRateMax}倍。ミスが多いほど減点。`,
+    `速さは${referenceKpm}正打/分で等倍、速いほど3乗で伸びます（400で8倍、503で16倍）。上限は${speedRateMaxKpm}正打/分（世界最速記録）。ミスは速い人ほど重く効きます。`,
     finishExplanation(),
     extendTime ? extensionExplanation(mode, level, bothHalves) : '',
   ].filter(Boolean);
 }
 
-/** 得点の土台（正打数×難易度）の説明。 */
+/** 得点の式の説明。 */
 function formulaExplanation(level: Level) {
-  // 「難易度」と「1倍」の間で行が変わらないよう、幅ゼロの結合子でつなぎます。
+  // 「難易度」と「1.55」の間で行が変わらないよう、幅ゼロの結合子でつなぎます。
   // 式の途中で数値だけが次の行へ落ちると、何倍なのかが読み取りにくくなるためです。
-  return `得点は「正しく打ったキー数×難易度\u2060${level.multiplier}\u2060倍×時間の厳しさ×速さ×正確さ」の合計。`;
+  return `得点は「点数の土台×難易度\u2060${level.multiplier}\u2060倍×時間の厳しさ×速さ×正確さ×達成の割合」。`;
 }
 
 /** 制限時間が短いほど高いことを説明します。 */

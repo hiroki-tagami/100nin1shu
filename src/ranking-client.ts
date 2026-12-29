@@ -8,7 +8,8 @@
 
 import { STORAGE_KEYS, competitionMeta, rankingEndpoint, rankingTimeoutMs, rankingTopCount } from './game-rules';
 import type { Competition, VerseMode } from './game-rules';
-import type { RankingFilters, RecordRow, SpeedMetric } from './types';
+import type { RankingFilters, RecordRow, ScoreInputs, SpeedMetric } from './types';
+import { scoreRound } from './scoring';
 
 // --- みんなの記録（サーバー） ---------------------------------------------
 
@@ -35,7 +36,41 @@ async function requestRanking(url: URL, init: RequestInit = {}): Promise<RecordR
 
   const rows: unknown = await response.json();
   if (!isRecordRowList(rows)) throw new Error('ランキングの応答が不正です');
-  return rows;
+  return rows.map(withComputedScore);
+}
+
+/**
+ * 保存された入力から、スコアを計算し直します。
+ *
+ * スコアそのものは保存していないので、表示のたびに計算します。
+ * これにより、計算方法を変えても過去の記録が自動で新しい式になります。
+ * 入力がない古い記録は、サーバーに保存されたスコアをそのまま使います。
+ */
+function withComputedScore(row: RecordRow): RecordRow {
+  /** サーバーは JSON 文字列で返すので、ここで読み取ります。 */
+  const inputs = parseInputs(row.inputs);
+  if (!inputs) return row;
+  try {
+    const { points } = scoreRound(inputs);
+    return { ...row, score: points };
+  } catch {
+    // 古い形式の入力で計算できないときは、保存された値を使います。
+    return row;
+  }
+}
+
+/** 保存された入力を読み取ります。オブジェクトで返る場合と JSON 文字列で返る場合の両方に対応します。 */
+function parseInputs(value: unknown): ScoreInputs | null {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return parsed && typeof parsed === 'object' ? parsed as ScoreInputs : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof value === 'object' ? value as ScoreInputs : null;
 }
 
 /** 受け取ったデータが記録の配列として正しいかを調べます。 */
@@ -59,11 +94,22 @@ function globalQuery(filters: RankingFilters) {
   return params.toString();
 }
 
+/**
+ * 記録をスコア順に並べ替えます。
+ *
+ * サーバーは保存時のスコア（キャッシュ）で並べていますが、計算式を変えると
+ * 表示するスコアと順番がずれるため、表示の直前に並べ替え直します。
+ */
+export function sortByScore(rows: RecordRow[]) {
+  return [...rows].sort((a, b) =>
+    b.score - a.score || b.completed - a.completed || a.date - b.date);
+}
+
 /** 総合ランキング（みんなの記録）を取得します。 */
 export function fetchGlobalRanking(filters: RankingFilters) {
   const url = rankingUrl();
   url.search = globalQuery(filters);
-  return requestRanking(url);
+  return requestRanking(url).then(sortByScore);
 }
 
 /**
@@ -84,7 +130,7 @@ export function submitRanking(payload: Record<string, unknown>) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
-  });
+  }).then(sortByScore);
 }
 
 // --- 参加人数（サーバー） -------------------------------------------------

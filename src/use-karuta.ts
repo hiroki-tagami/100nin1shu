@@ -21,9 +21,10 @@ import type { LowerUnit, ReaderUnit } from './karuta-reader';
 import { allPoems } from './poem-text';
 import { compileReading, completedKana } from './roman-guide';
 import {
-  emptyBreakdown, scoreCard, summarizeBreakdown, typingMetrics, windowKpm,
+  emptyBreakdown, scoreInputsOf, scoreRound, typingMetrics, windowKpm,
 } from './scoring';
 import type { ScoreBreakdown } from './scoring';
+import type { ScoreInputs } from './types';
 import { playKeySound } from './sounds';
 import type { GuidePart, Screen } from './types';
 
@@ -138,6 +139,8 @@ export function useKaruta(options: Options) {
   const [showMiss, setShowMiss] = useState(false);
   /** 点数の内訳。結果画面に「どうやってこの点になったか」を出すために残します。 */
   const [breakdown, setBreakdown] = useState<ScoreBreakdown>(emptyBreakdown());
+  /** スコアを計算したときの入力。スコアの代わりにこれを保存します。 */
+  const [inputs, setInputs] = useState<ScoreInputs | null>(null);
   /** プレイ中の経過時間（秒）。 */
   const [liveSeconds, setLiveSeconds] = useState(0);
   /** 残り時間（秒）。 */
@@ -166,8 +169,6 @@ export function useKaruta(options: Options) {
   const cardKeys = useRef(0);
   /** いまの札でミスしたか。正確さの計算に使います。 */
   const missedOnCard = useRef(false);
-  /** 札ごとの得点の記録。結果画面の内訳に使います。 */
-  const cardScores = useRef<ScoreBreakdown['cards']>([]);
 
   // --- 読み ---------------------------------------------------------------
   /** 札の番号ごとの下の句の読み。毎回計算し直さないよう、一度だけ作ります。 */
@@ -324,10 +325,10 @@ export function useKaruta(options: Options) {
     setLeft(roundSeconds);
     setScore(0);
     elapsed.current = 0;
-    cardScores.current = [];
     cardKeys.current = 0;
     missedOnCard.current = false;
     setBreakdown(emptyBreakdown(roundSeconds));
+    setInputs(null);
   }
 
   /** 盤面を作り、開始待ちへ移ります。 */
@@ -350,8 +351,8 @@ export function useKaruta(options: Options) {
     cardStartedAt.current = now;
     cardKeys.current = 0;
     missedOnCard.current = false;
-    cardScores.current = [];
     setBreakdown(emptyBreakdown(roundSeconds));
+    setInputs(null);
     setScreen('play');
   }
 
@@ -362,7 +363,31 @@ export function useKaruta(options: Options) {
   function finishAt(now: number) {
     elapsed.current = (now - startedAt.current) / 1000;
     stopReading();
-    setBreakdown(summarizeBreakdown([...cardScores.current], roundSeconds));
+    /*
+     * 点数はプレイ全体で1回だけ計算します。
+     *
+     * 競技かるたは「下の句を探して打つ」遊びなので、ほかの競技の難易度（句の
+     * 見え方）は使いません。代わりに「札のみ」を難しいぶん高い倍率にし、
+     * 1枚あたりの打数を一首ぶんとして扱います。
+     */
+    const takenCount = taken.length;
+    /** 計算に使った入力。あとから式を変えても再計算できるよう、そのまま保存します。 */
+    const scoreOptions = {
+      cards: takenCount,
+      keys: correctKeys,
+      misses: mistakes,
+      seconds: Math.max(0.001, elapsed.current),
+      multiplier: karutaDisplayScoreRate(display),
+      cardsPerMinute: cardCount,
+      keysPerCard: takenCount > 0 ? correctKeys / takenCount : 0,
+      roundSeconds,
+      // かるたは「並んでいる枚数を全部取る」競技なので、達成率は枚数の比で測ります。
+      boardCards: cardCount,
+    };
+    const result = scoreRound(scoreOptions);
+    setInputs(scoreInputsOf(scoreOptions));
+    setScore(result.points);
+    setBreakdown(result.breakdown);
     setScreen('result');
   }
 
@@ -437,27 +462,8 @@ export function useKaruta(options: Options) {
     setRemaining(nextRemaining);
     setTaken(list => [...list, ...cardNos]);
 
-    /*
-     * 1枚取るごとの点。ほかの競技と同じ式で計算します。
-     *
-     * 競技かるたは「下の句を探して打つ」遊びなので、難易度の倍率は使いません。
-     * 代わりに、絵だけを頼りに探す「札のみ」を難しいぶん高い倍率にし、
-     * 制限時間は「1枚あたりに使える秒数」（制限時間 ÷ 枚数）で厳しさを測ります。
-     */
-    const secondsOnCard = Math.max(0.001, (now - cardStartedAt.current) / 1000);
-    const scored = scoreCard({
-      difficulty: karutaDisplayScoreRate(display),
-      roundSeconds,
-      keys: cardKeys.current,
-      seconds: secondsOnCard,
-      missed: missedOnCard.current,
-    });
-    cardScores.current.push({
-      keys: scored.keys, points: scored.points, difficulty: scored.difficulty,
-      pressure: scored.pressure, speed: scored.speed, accuracy: scored.accuracy,
-    });
+    // 点数はプレイ全体で1回だけ計算します（結果画面で確定）。
     missedOnCard.current = false;
-    setScore(previous => previous + scored.points);
     setJudgement('correct');
     clearTyping();
 
@@ -615,7 +621,7 @@ export function useKaruta(options: Options) {
     matches, decided, activeGuide, activeGuideLength, activeLowerUnits, activeDoneKana,
     // 成績
     done: taken.length, mistakes, correctKeys, measured, peakKpm, speedKpm,
-    liveSeconds, left, elapsed, score, breakdown,
+    liveSeconds, left, elapsed, score, breakdown, inputs,
     // 操作
     resetRound, prepareRound, begin, finishAt,
   };

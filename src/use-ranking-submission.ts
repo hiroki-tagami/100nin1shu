@@ -8,7 +8,7 @@ import type { Competition, VerseMode } from './game-rules';
 import { addLocalRanking, competitionKey, fetchGlobalRanking } from './ranking-client';
 import { isRanked, newRecordId, sendResult } from './submission';
 import type { Submission } from './submission';
-import type { RecordRow } from './types';
+import type { RecordRow, ScoreInputs } from './types';
 
 /** 送信に必要な値（App.tsx から受け取ります）。 */
 type Options = {
@@ -36,6 +36,8 @@ type Options = {
   mistakes: number;
   /** 正しく打てたキー数。 */
   correct: number;
+  /** スコアを計算した入力（真実の源）。 */
+  inputs: ScoreInputs | null;
   /** ランキングに公開する名前。 */
   name: string;
   /** 名前を変更した回数。増えると再送します。 */
@@ -139,6 +141,7 @@ export function useRankingSubmission(options: Options) {
         peakKpm: Math.round(options.peakKpm), averageKpm: Math.round(options.averageKpm),
         mistakes: options.mistakes, correct: options.correct,
         competition: options.competition, mode: options.mode, limit: options.limit,
+        inputs: options.inputs,
       };
       return withLatestName(record.current);
     }
@@ -160,7 +163,7 @@ export function useRankingSubmission(options: Options) {
     options.finished, options.endless, options.revision, attempt,
     options.limit, options.mode, options.competition,
     options.done, options.score, options.averageKpm,
-    options.correct, options.mistakes,
+    options.correct, options.mistakes, options.inputs,
   ]);
 
   /** 送信し直します（失敗したときの「再送信」ボタン）。 */

@@ -5,7 +5,7 @@
 
 import { useState } from 'react';
 import { defaultName, nameMaxLength } from '../game-rules';
-import { raceTime } from '../format';
+import { formatScore, raceTime } from '../format';
 import type { TypingMetrics, ScoreBreakdown } from '../scoring';
 import type { RecordRow, SpeedMetric } from '../types';
 import { RankingTable } from './RankingTable';
@@ -98,23 +98,22 @@ function ScoreDetail({ breakdown, deckSize }: {
   breakdown: ScoreBreakdown;
   deckSize: number;
 }) {
-  const { contribution, cards } = breakdown;
-  /** 札ごとの正打数の合計。 */
-  const totalKeys = cards.reduce((sum, card) => sum + card.keys, 0);
+  const { contribution, cards_done: cardsDone } = breakdown;
   /** 表示する項目。寄与が0でも並べ、どこが効いたかを比べられるようにします。 */
   const items = [
-    { key: 'base', label: '打った量', value: contribution.base, note: `${totalKeys.toLocaleString()} 打` },
-    { key: 'difficulty', label: '難易度', value: contribution.difficulty, note: `×${breakdown.difficulty.toFixed(2)}` },
+    { key: 'base', label: '点数の土台', value: contribution.base, note: 'すべての倍率を1.0としたときの点' },
+    { key: 'difficulty', label: '難易度（1枚の価値）', value: contribution.difficulty, note: `×${breakdown.difficulty.toFixed(2)}` },
     {
       key: 'pressure', label: '時間の厳しさ', value: contribution.pressure,
       // 60秒は「そのプレイ全体の制限時間」です（1枚あたりではありません）。
       // 倍率と括弧の中を別のまとまりにして、括弧の途中で折り返さないようにします。
       note: breakdown.roundSeconds > 0
-        ? <>×{breakdown.pressure.toFixed(2)}<span className="score-item-sub">{`（全体の制限時間 ${breakdown.roundSeconds} 秒）`}</span></>
+        ? <>×{breakdown.pressure.toFixed(2)}<span className="score-item-sub">{`（全体の制限時間 ${Math.round(breakdown.roundSeconds)} 秒）`}</span></>
         : <>×1.00<span className="score-item-sub">（時間の制限なし）</span></>,
     },
-    { key: 'speed', label: '速さ', value: contribution.speed, note: `×${breakdown.speed.toFixed(2)}` },
-    { key: 'accuracy', label: '正確さ', value: contribution.accuracy, note: `×${breakdown.accuracy.toFixed(2)}` },
+    { key: 'speed', label: '速さ', value: contribution.speed, note: `×${breakdown.speed.toFixed(2)}（平均 ${breakdown.kpm.toLocaleString()} 正打/分）` },
+    { key: 'accuracy', label: '正確さ', value: contribution.accuracy, note: `×${breakdown.accuracy.toFixed(2)}（ミス率 ${breakdown.missRate.toFixed(1)}%）` },
+    { key: 'achievement', label: '達成の割合', value: contribution.achievement, note: `×${breakdown.achievement.toFixed(2)}（${cardsDone}枚）` },
   ];
   /** 全体の得点（棒の長さの基準）。0のときは1にして0除算を防ぎます。 */
   const scale = Math.max(1, ...items.map(item => Math.abs(item.value)));
@@ -131,7 +130,7 @@ function ScoreDetail({ breakdown, deckSize }: {
               <i style={{ width: Math.abs(item.value) / scale * 100 + '%' }} />
             </span>
             <b className="score-item-value">
-              {item.value > 0 ? '＋' : ''}{item.value.toLocaleString()}<small>点</small>
+              {item.value > 0 ? '＋' : ''}{formatScore(item.value)}<small>点</small>
             </b>
             <small className="score-item-note">{item.note}</small>
           </li>
@@ -143,10 +142,10 @@ function ScoreDetail({ breakdown, deckSize }: {
         括弧の中（何枚のうち何枚か）は途切れないよう、まとめて1つの要素にします。
       */}
       <p className="score-note">
-        <span>{`1枚あたりの平均は ${cards.length
-          ? Math.round(cards.reduce((sum, card) => sum + card.points, 0) / cards.length)
-          : 0} 点`}<span className="score-item-sub">{`（${deckSize}枚のうち${cards.length}枚）。`}</span></span>
-        <span>少ない枚数でも速く正確なら、多い枚数の点数を上回ります。</span>
+        <span>{`1枚あたりの平均は ${cardsDone > 0 ? Math.round(
+          items.reduce((sum, item) => sum + item.value, 0) / cardsDone) : 0} 点`}
+          <span className="score-item-sub">{`（${deckSize}枚のうち${cardsDone}枚）。`}</span></span>
+        <span>速さが土台なので、少ない枚数でも速く正確なら多い枚数を上回ります。</span>
       </p>
     </section>
   );
@@ -321,7 +320,7 @@ export function ResultPanel(props: Props) {
       <div className="result-score-block">
         <span className="result-kicker">SCORE</span>
         <strong className="result-score">
-          {endless ? '—' : props.score.toLocaleString()}
+          {endless ? '—' : formatScore(props.score)}
           <small>点</small>
         </strong>
       </div>
