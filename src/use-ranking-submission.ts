@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Competition, VerseMode } from './game-rules';
-import { addLocalRanking, competitionKey } from './ranking-client';
+import { addLocalRanking, competitionKey, fetchGlobalRanking } from './ranking-client';
 import { isRanked, newRecordId, sendResult } from './submission';
 import type { Submission } from './submission';
 import type { RecordRow } from './types';
@@ -44,8 +44,10 @@ type Options = {
 
 /** 送信の状態と、送信後のランキングを返します。 */
 export function useRankingSubmission(options: Options) {
-  /** サーバーから返ってきた上位一覧。まだ送信していなければ null です。 */
+  /** サーバーから返ってきた、この条件の上位一覧。まだ送信していなければ null です。 */
   const [rows, setRows] = useState<RecordRow[] | null>(null);
+  /** 全条件をまとめた総合ランキングの上位一覧（結果画面に並べて出します）。 */
+  const [globalRows, setGlobalRows] = useState<RecordRow[] | null>(null);
   /** 画面に出す状況のメッセージ（「記録中…」など）。 */
   const [status, setStatus] = useState('');
   /** 送信に失敗したか。true なら「再送信」ボタンを出します。 */
@@ -71,6 +73,7 @@ export function useRankingSubmission(options: Options) {
     record.current = null;
     setSavedName('');
     setRows(null);
+    setGlobalRows(null);
     setStatus('');
     setFailed(false);
   }, [options.finished]);
@@ -102,6 +105,18 @@ export function useRankingSubmission(options: Options) {
         setStatus(isRanked(next, payload.id ?? '')
           ? 'この条件のランキングに記録しました'
           : '今回はランキング圏外です');
+      })
+      .then(() => {
+        if (!active) return;
+        // 総合ランキング（全条件）も取得して、結果画面に並べて出します。
+        // 取得できなくても、この条件のランキング表示は妨げません。
+        return fetchGlobalRanking({ competition: '', mode: '', limit: null })
+          .then(global => {
+            if (active) setGlobalRows(global);
+          })
+          .catch(() => {
+            if (active) setGlobalRows(null);
+          });
       })
       .catch(() => {
         if (!active) return;
@@ -158,6 +173,7 @@ export function useRankingSubmission(options: Options) {
     record.current = null;
     setSavedName('');
     setRows(null);
+    setGlobalRows(null);
     setStatus('');
     setFailed(false);
   }
@@ -166,7 +182,8 @@ export function useRankingSubmission(options: Options) {
   const id = record.current?.id;
 
   return {
-    rows,      // 送信後の上位一覧
+    rows,      // 送信後の上位一覧（この条件）
+    globalRows, // 全条件をまとめた上位一覧
     status,    // 画面に出すメッセージ
     failed,    // 失敗したか
     resend,    // 再送信

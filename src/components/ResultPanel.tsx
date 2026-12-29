@@ -61,8 +61,12 @@ type Props = {
   roundSeconds: number;
   /** 山札の枚数。時間の厳しさの説明に使います。 */
   deckSize: number;
-  /** 送信後の上位一覧。まだ送信していなければ null です。 */
+  /** 送信後の上位一覧（この条件）。まだ送信していなければ null です。 */
   rows: RecordRow[] | null;
+  /** 全条件をまとめた総合ランキング。取得できていなければ null です。 */
+  globalRows: RecordRow[] | null;
+  /** 総合ランキングでの今回の順位（1位なら1、圏外なら0）。 */
+  globalPlacement: number;
   /** 今回の記録のID（ランキングの「今回」の行を強調します）。 */
   resultId?: string;
   /** ランキングの見出し（「枚数指定タイムアタック・10枚」など、どの条件の順位か）。 */
@@ -157,57 +161,101 @@ function RecallSummary({ done, hinted }: {
 }
 
 /**
- * この条件のランキング。
- *
- * 送信への応答で返るのは「同じ競技・難易度・枚数」の上位だけです
- * （全体のランキングではありません）。見出しもその条件が分かる名前にします。
- * 名前はこの中で直接入力します（入力欄から離れた時点で反映）。
+ * 送信への応答で返る「この条件のランキング」。
+ * 見出しは条件が分かる名前にし、順位は上部のまとめに出します。
  */
-function RankingSection({ props }: { props: Props }) {
-  /** 実際に公開される名前（空なら「名無し」）。 */
-  const resolved = props.name.trim() || defaultName;
-  /** 入力中の名前が、登録済みの名前と違うか。 */
-  const changed = resolved !== props.submittedName;
-
+function ConditionRanking({ props }: { props: Props }) {
   return (
     <section className="result-ranking" aria-labelledby="result-rank-title">
       <h3 id="result-rank-title">{props.title} <small>TOP {props.topCount}</small></h3>
       {/* どの条件のランキングか */}
       <p className="result-rules">{props.rulesLabel}</p>
 
-      {/* 今回の順位。圏外なら「圏外」と表示します。 */}
-      <p className="result-place">
-        <span>今回の順位</span>
-        {props.placement > 0
-          ? <strong>{props.placement}<small>位</small></strong>
-          : <strong className="outside-top">圏外</strong>}
-      </p>
-
-      {/* 名前はランキングの中で直接入力します。入力欄から離れたら反映します。 */}
-      <label className="rank-name-field">
-        <span>公開する名前</span>
-        <input value={props.name} placeholder={defaultName} maxLength={nameMaxLength}
-               onChange={event => props.onChangeName(event.target.value)}
-               onBlur={() => { if (changed) props.onSubmitName(); }}
-               onKeyDown={event => {
-                 if (event.key !== 'Enter') return;
-                 // Enter でも反映して、入力欄から離れます。
-                 event.preventDefault();
-                 if (changed) props.onSubmitName();
-                 event.currentTarget.blur();
-               }} />
-      </label>
-
-      {/* ランキングに載っている名前をそのまま見せて、反映されたかを確かめられます */}
-      <small className="save-current">
-        {props.submittedName ? `ランキングの表示：${props.submittedName}` : 'まだ名前が反映されていません'}
-      </small>
-
       {/* 取得できていれば表、まだなら「読み込み中」を出します */}
       {props.rows
         ? <RankingTable rows={props.rows} currentId={props.resultId} />
         : <p role="status">ランキングを読み込み中…</p>}
     </section>
+  );
+}
+
+/** 全条件をまとめた総合ランキング。 */
+function GlobalRanking({ props }: { props: Props }) {
+  /** 今回の記録が全体の一覧に載っているか（圏外なら強調する行がありません）。 */
+  const currentId = props.globalPlacement > 0 ? props.resultId : undefined;
+  return (
+    <section className="result-ranking" aria-labelledby="result-global-title">
+      <h3 id="result-global-title">総合ランキング <small>TOP {props.topCount}</small></h3>
+      <p className="result-rules">すべての競技・難易度をまとめた順位</p>
+      {props.globalRows
+        ? <RankingTable rows={props.globalRows} currentId={currentId} />
+        : <p role="status">ランキングを読み込み中…</p>}
+    </section>
+  );
+}
+
+/**
+ * 公開する名前の入力欄。
+ * ランキングの上に1か所だけ置き、入力欄から離れた時点で反映します。
+ */
+function NameField({ props }: { props: Props }) {
+  /** 実際に公開される名前（空なら「名無し」）。 */
+  const resolved = props.name.trim() || defaultName;
+  /** 入力中の名前が、登録済みの名前と違うか。 */
+  const changed = resolved !== props.submittedName;
+
+  /** 入力された名前を反映します（変わっていなければ何もしません）。 */
+  function apply() {
+    if (changed) props.onSubmitName();
+  }
+
+  return (
+    <div className="rank-name-row">
+      <label className="rank-name-field">
+        <span>公開する名前</span>
+        <input value={props.name} placeholder={defaultName} maxLength={nameMaxLength}
+               onChange={event => props.onChangeName(event.target.value)}
+               onBlur={apply}
+               onKeyDown={event => {
+                 if (event.key !== 'Enter') return;
+                 // Enter でも反映して、入力欄から離れます。
+                 event.preventDefault();
+                 apply();
+                 event.currentTarget.blur();
+               }} />
+      </label>
+      {/* ランキングに載っている名前をそのまま見せて、反映されたかを確かめられます */}
+      <small className="save-current">
+        {props.submittedName ? `ランキングの表示：${props.submittedName}` : 'まだ名前が反映されていません'}
+      </small>
+    </div>
+  );
+}
+
+/** 順位を1つぶん表示します。 */
+function PlaceBlock({ label, place, muted }: {
+  /** 何の順位か（「このモード」「総合」など）。 */
+  label: string;
+  /** 順位（1位なら1、圏外なら0）。 */
+  place: number;
+  /** 順位を出さない（採点なしの練習など）とき true。 */
+  muted?: boolean;
+}) {
+  if (muted) {
+    return (
+      <div className="result-place-block">
+        <span className="result-kicker">{label}</span>
+        <strong className="result-place-big none">—</strong>
+      </div>
+    );
+  }
+  return (
+    <div className="result-place-block">
+      <span className="result-kicker">{label}</span>
+      {place > 0
+        ? <strong className="result-place-big">{place}<small>位</small></strong>
+        : <strong className="result-place-big outside-top">圏外</strong>}
+    </div>
   );
 }
 
@@ -219,14 +267,15 @@ export function ResultPanel(props: Props) {
 
   return (
     <div className="result-panel result-layout">
-      {/* 1段目：今回の順位を中央に大きく */}
+      {/*
+        1段目：今回の順位を中央に大きく。
+        このモードの順位と総合ランキングの順位を、左右に並べて出します。
+      */}
       <div className="result-hero">
-        <span className="result-kicker">今回の順位</span>
-        {showRanking
-          ? (props.placement > 0
-            ? <strong className="result-place-big">{props.placement}<small>位</small></strong>
-            : <strong className="result-place-big outside-top">圏外</strong>)
-          : <strong className="result-place-big none">—</strong>}
+        <div className="result-places">
+          <PlaceBlock label="このモード" place={props.placement} muted={!showRanking} />
+          <PlaceBlock label="総合" place={props.globalPlacement} muted={!showRanking} />
+        </div>
         <p className="result-summary">{summaryText(props)}</p>
       </div>
 
@@ -239,12 +288,20 @@ export function ResultPanel(props: Props) {
         </strong>
       </div>
 
-      {/* 3段目：左に点数の内訳、右に総合ランキング */}
+      {/* 名前はランキングの上に1か所だけ置きます */}
+      {showRanking && <NameField props={props} />}
+
+      {/* 3段目：左に点数の内訳、右にランキング（このモード／総合） */}
       <div className="result-columns">
         {endless
           ? <p className="score-note">採点なしの練習のため、点数はつきません。</p>
           : <ScoreDetail breakdown={props.breakdown} deckSize={props.deckSize} />}
-        {showRanking ? <RankingSection props={props} /> : null}
+        {showRanking && (
+          <div className="result-rankings">
+            <ConditionRanking props={props} />
+            <GlobalRanking props={props} />
+          </div>
+        )}
       </div>
 
       {/* 4段目：クリア枚数やミス率などの成績 */}

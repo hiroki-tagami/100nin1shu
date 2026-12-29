@@ -570,6 +570,8 @@ export function App() {
                   roundSeconds={karuta ? karutaSeconds : setup.roundSeconds}
                   deckSize={karuta ? karutaCards : setup.deckSize}
                   rows={submission.rows}
+                  globalRows={submission.globalRows}
+                  globalPlacement={placementOf(submission.globalRows, resultId)}
                   resultId={resultId}
                   title={karuta ? '競技かるた・' + karutaCards + '枚ランキング' : setup.matchLabel + 'ランキング'}
                   rulesLabel={karuta ? '読まれた下の句を探して打つ' : level.label}

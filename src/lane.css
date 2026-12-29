@@ -45,17 +45,33 @@
    */
   .result-layout { display:grid; gap:10px; text-align:center; padding:10px 0 12px; }
   .result-hero { display:grid; justify-items:center; gap:1px; }
-  .result-place-big { font:700 clamp(38px,6vw,62px)/1.1 serif; color:#f6d88a; }
+  /*
+   * 順位は「このモード」と「総合」の2つを横に並べます。
+   * 2つを等しい幅にして、数字の大きさをそろえます。
+   */
+  .result-places { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 28px;
+    align-items:end; justify-items:center; }
+  .result-place-block { display:grid; justify-items:center; gap:0; min-width:0; }
+  .result-place-big { font:700 clamp(34px,5.2vw,54px)/1.1 serif; color:#f6d88a; }
   .result-place-big small { font-size:22px; margin-left:2px; }
   .result-place-big.outside-top { font-size:clamp(26px,4vw,38px); color:#d9c7a3; }
   .result-place-big.none { color:#6f8178; }
   .result-score-block { display:grid; justify-items:center; gap:0; }
   .result-summary { margin:2px 0 0 !important; }
 
-  /* 3段目：左に内訳、右にランキング */
+  /* 3段目：左に内訳、右にランキング（このモードと総合を縦に並べます） */
   .result-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);
     gap:12px 16px; align-items:start; text-align:left; }
+  .result-rankings { display:grid; gap:10px; min-width:0; }
   @media (max-width:820px) { .result-columns { grid-template-columns:minmax(0,1fr); } }
+
+  /* 名前の入力欄。ランキングの上に1か所だけ置きます */
+  .rank-name-row { display:grid; justify-items:center; gap:2px; }
+  .rank-name-field { display:flex; align-items:center; gap:8px; color:#c2c9be; font-size:12px; }
+  .rank-name-field input { width:min(220px,52vw); padding:7px 10px; font-size:12px;
+    border:1px solid #aa9168; border-radius:4px; background:#f6eed9; color:#29382c; }
+  .rank-name-field input:focus-visible { outline:3px solid #edc67c; outline-offset:2px; }
+  .save-current { color:#9aa89e; font-size:11px; }
 
   /* 4段目：成績。左右に分けず、中央にまとめます */
   .result-stats { display:grid; justify-items:center; gap:6px; }
@@ -85,7 +101,7 @@
   .result-place span { color:#eee4c9; font-size:14px; }
   .result-place strong { font:700 clamp(34px,5vw,54px)/1.15 serif; color:#f6d88a; }
   .result-place small,.result-place .outside-top { font-size:22px; }
-  .result-ranking .rank-list { position:relative; overflow:auto; max-height:clamp(140px,33vh,340px); min-height:0; margin-top:8px; }
+  .result-ranking .rank-list { position:relative; overflow:auto; max-height:clamp(120px,22vh,240px); min-height:0; margin-top:8px; }
   .result-ranking .rank-row { height:auto; min-height:47px; padding:6px; gap:3px 8px; font-size:14px; }
   .result-ranking .rank-row strong { overflow-wrap:anywhere; min-width:0; }
   .result-ranking .rank-num,.result-ranking .rank-detail { font-size:12px; }
