@@ -44,9 +44,22 @@ const order = `ORDER BY completed DESC,
   score DESC, date ASC, id ASC LIMIT 10`;
 const cols = 'id,competition,mode,setting,name,completed,score,time,peakKpm,averageKpm,mistakes,correct,date';
 const exact = 'competition=? AND mode=? AND setting=?';
-const readBoard = db.prepare(`SELECT ${cols} FROM records WHERE ${exact} ${order}`);
-const readAll = db.prepare(`SELECT ${cols} FROM records WHERE competition=? AND mode=? ${order}`);
-const trimBoard = db.prepare(`DELETE FROM records WHERE ${exact} AND id NOT IN (SELECT id FROM records WHERE ${exact} ${order})`);
+/**
+ * 順位を分ける条件（WHERE 句）を作ります。
+ *
+ * 競技かるたモードには難易度の設定がありません（常に下の句を打つため）。
+ * それでも mode で分けてしまうと、遊ぶ前に選んでいた難易度によって
+ * 記録が別のランキングへ散らばってしまいます。
+ * そのため競技かるただけは「競技＋枚数」で分けます。
+ */
+function boardWhere(group) {
+  if (group[0] === 'karuta') return { where: 'competition=? AND setting=?', params: [group[0], group[2]] };
+  if (group.length === 3) return { where: exact, params: group };
+  return { where: 'competition=? AND mode=?', params: group };
+}
+// 1つの条件（競技・難易度・枚数）で残す件数。総合ランキングの表示件数に合わせます。
+// 10件に絞ると、11位以下に落ちた記録が総合ランキングからも消えてしまっていました。
+const keepOrder = order.replace('LIMIT 10', 'LIMIT 100');
 const find = db.prepare('SELECT owner,competition,mode,setting FROM records WHERE id=?');
 // 列名を明示して INSERT する。ALTER TABLE で後から足した列は物理的に末尾へ並ぶため、
 // 位置だけに頼ると mistakes / correct と date の順番がずれてデータが壊れる。
@@ -107,14 +120,20 @@ function save(data) {
   try {
     const old = find.get(id);
     if (old) {
-      if (old.owner !== owner || old.competition !== competition || old.mode !== mode || old.setting !== limit) fail(409, '記録を変更できません');
+      // 競技かるたは難易度を持たないので、比較から外します。
+      const sameBoard = competition === 'karuta'
+        ? old.competition === competition && old.setting === limit
+        : old.competition === competition && old.mode === mode && old.setting === limit;
+      if (old.owner !== owner || !sameBoard) fail(409, '記録を変更できません');
       // 得点・タイムは初回確定。遅れて届いた古い名前で上書きしない。
       rename.run(name.trim(), revision, id, revision);
     } else {
       insert.run(id,owner,revision,...group,name.trim(),completed,score,time,peakKpm,averageKpm,mistakes,correct,Date.now());
     }
-    trimBoard.run(...group,...group);
-    const rows = readBoard.all(...group);
+    const key = boardWhere(group);
+    db.prepare(`DELETE FROM records WHERE ${key.where} AND id NOT IN (SELECT id FROM records WHERE ${key.where} ${keepOrder})`)
+      .run(...key.params, ...key.params);
+    const rows = db.prepare(`SELECT ${cols} FROM records WHERE ${key.where} ${order}`).all(...key.params);
     db.exec('COMMIT');
     return rows;
   } catch (error) { db.exec('ROLLBACK'); throw error; }
@@ -156,16 +175,20 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET') {
       const query = url.searchParams;
       if (query.get('view') === 'global') {
+        const competition = filter(query.get('competition'), Object.keys(limits));
         const { sql, params } = buildGlobal([
-          { col: 'competition', value: filter(query.get('competition'), Object.keys(limits)) },
-          { col: 'mode', value: filter(query.get('mode'), modes) },
+          { col: 'competition', value: competition },
+          // 競技かるたは難易度を持たないので、難易度では絞り込みません。
+          { col: 'mode', value: competition === 'karuta' ? undefined : filter(query.get('mode'), modes) },
           { col: 'setting', value: query.has('limit') ? Number(query.get('limit')) : undefined },
         ]);
         rows = db.prepare(sql).all(...params);
       } else {
         const limit = query.get('limit');
         const group = board(query.get('competition'), query.get('mode'), limit === 'all' ? limit : Number(limit), true);
-        rows = group.length === 2 ? readAll.all(...group) : readBoard.all(...group);
+        // 競技かるたは難易度を持たないので、毎回 boardWhere で条件を作ります。
+        const key = boardWhere(group);
+        rows = db.prepare(`SELECT ${cols} FROM records WHERE ${key.where} ${order}`).all(...key.params);
       }
     } else if (req.method === 'POST') rows = save(await jsonBody(req));
     else fail(405, '未対応のメソッドです');

@@ -6,7 +6,7 @@
 //
 // 通信の細かい設定（タイムアウトやヘッダー）はこのファイルだけに書きます。
 
-import { STORAGE_KEYS, rankingEndpoint, rankingTimeoutMs } from './game-rules';
+import { STORAGE_KEYS, competitionMeta, rankingEndpoint, rankingTimeoutMs, rankingTopCount } from './game-rules';
 import type { Competition, VerseMode } from './game-rules';
 import type { RankingFilters, RecordRow } from './types';
 
@@ -108,10 +108,23 @@ export function rankingKey(mode: VerseMode) {
   return mode === 'split' ? STORAGE_KEYS.legacyRanking : STORAGE_KEYS.legacyRanking + '-' + mode;
 }
 
-/** 競技・難易度・設定ごとの保存先キーを返します。 */
+/**
+ * 競技と難易度ごとの保存先キーの前半分を返します。
+ *
+ * 競技かるたは難易度を持たないため、難易度をキーに含めません。
+ * 含めてしまうと、遊ぶ前に選んでいた難易度によって保存先が分かれてしまいます。
+ */
+export function competitionPrefix(mode: VerseMode, competition: Competition) {
+  const head = competition === 'karuta' ? STORAGE_KEYS.legacyRanking : rankingKey(mode);
+  return head + '-' + competition + '-';
+}
+
+/**
+ * 競技・難易度・設定ごとの保存先キーを返します。
+ * 単位は競技ごとに違う（枚数／秒数）ので、competitionMeta から取ります。
+ */
 export function competitionKey(mode: VerseMode, competition: Competition, limit: number) {
-  const unit = competition === 'target' ? '枚' : '秒';
-  return rankingKey(mode) + '-' + competition + '-' + limit + unit;
+  return competitionPrefix(mode, competition) + limit + competitionMeta[competition].unit;
 }
 
 /** この端末に保存されている記録を読み込みます。 */
@@ -121,5 +134,25 @@ export function readLocalRankings(key: string): RecordRow[] {
     return Array.isArray(rows) ? (rows as RecordRow[]) : [];
   } catch {
     return [];
+  }
+}
+
+/**
+ * この端末の記録に1件足します。
+ *
+ * サーバーへの送信に成功した記録を、同じ条件のキーへ残します。
+ * 「この端末の記録」を見たときに空にならないようにするためです。
+ * 同じ ID の記録は上書きし、上位から rankingTopCount 件だけを残します。
+ */
+export function addLocalRanking(key: string, row: RecordRow) {
+  const kept = readLocalRankings(key).filter(item => !row.id || item.id !== row.id);
+  const next = [row, ...kept]
+    // サーバーと同じ並び（スコア順、同点は完走枚数、そのあと達成日時）にします。
+    .sort((a, b) => b.score - a.score || b.completed - a.completed || a.date - b.date)
+    .slice(0, rankingTopCount);
+  try {
+    localStorage.setItem(key, JSON.stringify(next));
+  } catch {
+    // 保存が制限されている環境では何もしません（サーバーの記録は残ります）。
   }
 }

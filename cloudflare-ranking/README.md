@@ -8,7 +8,7 @@ Cloudflare Workers の Durable Object（SQLite）に記録を保存します。
 | メソッド | パス | 説明 |
 | --- | --- | --- |
 | GET | `/api/rankings?view=global` | 総合ランキング（スコア順）を返します |
-| GET | `/api/rankings?competition=...&mode=...&limit=...` | 条件ごとの上位10件を返します |
+| GET | `/api/rankings?competition=...&mode=...&limit=...` | 条件ごとの上位10件を返します（競技かるたは `mode` を無視します） |
 | POST | `/api/rankings` | プレイ結果を1件登録します |
 
 `view=global` には、絞り込み用に `competition` / `mode` / `limit` を組み合わせて指定できます。
@@ -50,6 +50,8 @@ Cloudflare へのデプロイには `wrangler deploy` を使います。認証�
 ## 記録について
 
 - 採点対象のプレイだけを「名無し」で自動登録します。
-- 各条件の上位10件を保持します。
+- 各条件の上位100件を保持します（結果画面には上位10件だけを表示します）。
+- 競技かるたモードは難易度の設定がないため、競技と枚数だけで順位を分けます。
+  そのため `mode` は保存されますが、順位の計算には使われません。
 - 名前・成績・速度は公開される情報です。
 - 得点はゲーム側で計算しているため、競技用の不正スコア検証は行いません。

@@ -8,12 +8,30 @@ const fields = 'id, competition, mode, setting, name, completed, score, time, pe
 // 位置だけに頼ると mistakes / correct と date の順番がずれてデータが壊れる。
 const insertColumns = '(id, owner, revision, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date)';
 const condition = 'competition = ? AND mode = ? AND setting = ?';
+
+/**
+ * 順位を分ける条件（WHERE 句）を作ります。
+ *
+ * 競技かるたモードには難易度の設定がありません（常に下の句を打つため）。
+ * それでも mode で分けてしまうと、遊ぶ前に選んでいた難易度によって
+ * 記録が別のランキングへ散らばってしまいます。
+ * そのため競技かるただけは「競技＋枚数」で分けます。
+ */
+function boardWhere(group) {
+  if (group[0] === 'karuta') {
+    return { where: 'competition = ? AND setting = ?', params: [group[0], group[2]] };
+  }
+  if (group.length === 3) return { where: condition, params: group };
+  return { where: 'competition = ? AND mode = ?', params: group };
+}
 // 結果画面・条件別ランキング用：完走数、タイム、スコア順。
 const order = `ORDER BY completed DESC, CASE WHEN competition = 'target' OR
   (competition = 'hundred' AND completed = 100) THEN time ELSE 0 END ASC,
   score DESC, date ASC, id ASC LIMIT 10`;
 // 総合ランキング用：スコアのみでソート。
 const globalOrder = 'ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 100';
+// 1つの条件（競技・難易度・枚数）で残す件数。総合ランキングの表示件数に合わせます。
+const keepPerBoard = 100;
 // 参加中の人数を数えるときの有効期間。最後の通信からこの時間を過ぎたら退室とみなす。
 const presenceTtlMs = 60_000;
 
@@ -120,14 +138,15 @@ export class Rankings extends DurableObject {
       WHERE correct > 1000000000000 AND date < 1000000`);
   }
   top(group) {
-    const where = group.length === 3 ? condition : 'competition = ? AND mode = ?';
-    return this.sql.exec(`SELECT ${fields} FROM records WHERE ${where} ${order}`, ...group).toArray();
+    const { where, params } = boardWhere(group);
+    return this.sql.exec(`SELECT ${fields} FROM records WHERE ${where} ${order}`, ...params).toArray();
   }
   global({ competition, mode, limit }) {
     const parts = [];
     const params = [];
     if (competition) { parts.push('competition = ?'); params.push(competition); }
-    if (mode) { parts.push('mode = ?'); params.push(mode); }
+    // 競技かるたは難易度を持たないので、難易度では絞り込みません。
+    if (mode && competition !== 'karuta') { parts.push('mode = ?'); params.push(mode); }
     if (typeof limit === 'number') { parts.push('setting = ?'); params.push(limit); }
     const where = parts.length ? 'WHERE ' + parts.join(' AND ') : '';
     return this.sql.exec(`SELECT ${fields} FROM records ${where} ${globalOrder}`, ...params).toArray();
@@ -159,7 +178,11 @@ export class Rankings extends DurableObject {
     return this.ctx.storage.transactionSync(() => {
       const old = this.sql.exec('SELECT owner, competition, mode, setting FROM records WHERE id=?', row.id).toArray()[0];
       if (old) {
-        if (old.owner !== owner || old.competition !== row.competition || old.mode !== row.mode || old.setting !== row.limit) {
+        // 競技かるたは難易度を持たないので、比較から外します。
+        const sameBoard = row.competition === 'karuta'
+          ? old.competition === row.competition && old.setting === row.limit
+          : old.competition === row.competition && old.mode === row.mode && old.setting === row.limit;
+        if (old.owner !== owner || !sameBoard) {
           throw new InputError(409, '記録を変更できません');
         }
         // 再送では加点しない。先に届いた新しい名前も古いリクエストで上書きしない。
@@ -168,8 +191,12 @@ export class Rankings extends DurableObject {
       } else {
         this.sql.exec(`INSERT INTO records ${insertColumns} VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, row.id, owner, row.revision, ...group,
           row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, row.mistakes, row.correct, Date.now());
-        this.sql.exec(`DELETE FROM records WHERE ${condition} AND id NOT IN
-          (SELECT id FROM records WHERE ${condition} ${order})`, ...group, ...group);
+        const { where, params } = boardWhere(group);
+        // 残す件数は「総合ランキング」の表示件数（100件）に合わせます。
+        // 10件に絞ると、11位以下に落ちた記録が総合ランキングから消えてしまっていました。
+        const keep = order.replace('LIMIT 10', `LIMIT ${keepPerBoard}`);
+        this.sql.exec(`DELETE FROM records WHERE ${where} AND id NOT IN
+          (SELECT id FROM records WHERE ${where} ${keep})`, ...params, ...params);
       }
       return this.top(group);
     });

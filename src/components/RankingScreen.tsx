@@ -4,10 +4,12 @@
 // 絞り込みの状態はこの画面の中だけで持ち、ゲームの設定は変更しません。
 
 import { useMemo, useState } from 'react';
-import { cardChoices, competitionMeta, rankingTopCount, resultTopCount, timeChoices } from '../game-rules';
+import {
+  cardChoices, competitionMeta, karutaCardChoices, rankingTopCount, resultTopCount, timeChoices,
+} from '../game-rules';
 import type { Competition, VerseMode } from '../game-rules';
 import { allPoems } from '../poem-text';
-import { competitionKey, rankingKey, readLocalRankings } from '../ranking-client';
+import { competitionKey, competitionPrefix, readLocalRankings } from '../ranking-client';
 import { wholeNumberUpTo } from '../format';
 import { FilterChips, SettingFilter, competitionOptions, modeOptions } from './RankingFilters';
 import { RankingTable } from './RankingTable';
@@ -58,12 +60,30 @@ function SharedRankingView({ onToggleArchive }: {
   /** 絞り込み条件。初期状態は「すべて」です。 */
   const [filters, setFilters] = useState<RankingFilters>({ competition: '', mode: '', limit: null });
 
-  // 競技を選び直したら、設定の絞り込みは解除します。
+  // 競技かるたを選んだら難易度の絞り込みを消すので、条件からも外します。
+  const activeFilters: RankingFilters = filters.competition === 'karuta'
+    ? { ...filters, mode: '' }
+    : filters;
+
+  /**
+   * 競技を選び直したときの処理。
+   *
+   * 競技が変わると、枚数・秒数の選択肢も変わります（100首は30秒、競技かるたは5枚など）。
+   * 前の競技の値をそのまま残すと、その競技には存在しない条件で絞り込んでしまい、
+   * 記録があるのに「まだありません」と表示されていました。
+   * 記憶していた設定が新しい競技にもある場合だけ引き継ぎます。
+   */
   function selectCompetition(value: string) {
+    // 選択肢の配列は競技ごとに型が違う（読み取り専用のタプル）ので、数値の配列として扱います。
+    const values: readonly number[] = value
+      ? competitionMeta[value as Competition].values
+      : [];
     setFilters(previous => ({
       ...previous,
       competition: value,
-      limit: value ? previous.limit : null,
+      limit: value && previous.limit != null && values.includes(previous.limit)
+        ? previous.limit
+        : null,
     }));
   }
 
@@ -73,12 +93,15 @@ function SharedRankingView({ onToggleArchive }: {
       <div className="rank-filters global-filters">
         <ArchiveToggle archive={false} onChange={onToggleArchive} />
         <FilterChips label="競技" options={competitionOptions()} value={filters.competition} onChange={selectCompetition} />
-        <FilterChips label="難易度" options={modeOptions()} value={filters.mode}
-                     onChange={value => setFilters(previous => ({ ...previous, mode: value }))} />
+        {/* 競技かるたは難易度を持たないので、絞り込みを出しません */}
+        {filters.competition !== 'karuta' && (
+          <FilterChips label="難易度" options={modeOptions()} value={filters.mode}
+                       onChange={value => setFilters(previous => ({ ...previous, mode: value }))} />
+        )}
         <SettingFilter competition={filters.competition as Competition | ''} value={filters.limit}
                        onChange={value => setFilters(previous => ({ ...previous, limit: value }))} />
       </div>
-      <SharedRanking filters={filters} />
+      <SharedRanking filters={activeFilters} />
       <div className="ranking-foot"><span>みんなの記録</span><span>TOP {rankingTopCount}</span></div>
     </article>
   );
@@ -91,7 +114,7 @@ function SharedRankingView({ onToggleArchive }: {
  * 以前のプレイで使った設定だけを、絞り込みの候補に出せます。
  */
 function recordedLimits(mode: VerseMode, competition: Competition, unit: string, max: number) {
-  const prefix = rankingKey(mode) + '-' + competition + '-';
+  const prefix = competitionPrefix(mode, competition);
   const values: number[] = [];
 
   try {
@@ -134,10 +157,15 @@ function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, in
   const [limit, setLimit] = useState(initialCards);
 
   const isClassic = competition === 'hundred';
-  const isTarget = competition === 'target';
-  const unit = isTarget ? '枚' : '秒';
-  const max = isTarget ? allPoems.length : 3600;
-  const presets = isTarget ? cardChoices : timeChoices;
+  /** 競技かるたは難易度を持たないので、難易度の選択を出しません。 */
+  const hasMode = competition !== 'karuta';
+  // 単位と選択肢は競技ごとに違います（枚数を競う競技は「枚」）。
+  // 競技かるたの選択肢を timeChoices で出すと、存在しない秒数で絞り込んでしまいます。
+  const unit = competitionMeta[competition].unit;
+  const max = allPoems.length;
+  const presets = competition === 'target' ? cardChoices
+    : competition === 'karuta' ? karutaCardChoices
+    : timeChoices;
 
   const pastLimits = useMemo(() => {
     if (isClassic) return [];
@@ -155,11 +183,19 @@ function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, in
         <ArchiveToggle archive onChange={onToggleArchive} />
         <FilterChips label="競技" options={competitionOptions()} value={competition}
                      onChange={value => {
-                       setCompetition((value || initialCompetition) as Competition);
-                       if (value === 'hundred') setLimit(60);
+                       const next = (value || initialCompetition) as Competition;
+                       setCompetition(next);
+                       // 競技が変わると選択肢も変わるので、前の値をそのまま持ち越さず
+                       // その競技の先頭の値へ移します（存在しない条件で0件になるのを防ぎます）。
+                       if (next === 'hundred') setLimit(60);
+                       else if (next === 'target') setLimit(cardChoices[0]);
+                       else if (next === 'karuta') setLimit(karutaCardChoices[0]);
+                       else setLimit(timeChoices[0]);
                      }} />
-        <FilterChips label="難易度" options={modeOptions()} value={mode}
-                     onChange={value => setMode((value || initialMode) as VerseMode)} />
+        {hasMode && (
+          <FilterChips label="難易度" options={modeOptions()} value={mode}
+                       onChange={value => setMode((value || initialMode) as VerseMode)} />
+        )}
         {!isClassic && (
           <label>設定
             <select value={selected} onChange={e => setLimit(Number(e.target.value))}>

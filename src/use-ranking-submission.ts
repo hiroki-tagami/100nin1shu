@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Competition, VerseMode } from './game-rules';
+import { addLocalRanking, competitionKey } from './ranking-client';
 import { isRanked, newRecordId, sendResult } from './submission';
 import type { Submission } from './submission';
 import type { RecordRow } from './types';
@@ -56,6 +57,24 @@ export function useRankingSubmission(options: Options) {
   /** いまサーバーに登録されている名前。送信が成功するたびに更新します。 */
   const [savedName, setSavedName] = useState('');
 
+  /**
+   * 結果画面を離れたら、前回の記録を忘れます。
+   *
+   * 記録は「1回のプレイにつき1件」です。結果画面から設定画面へ戻って
+   * もう一度遊ぶと、記録を作り直さないまま前回のIDを使い回してしまい、
+   * 2回目の成績が1回目の記録のまま送られて（上書きされて）いました。
+   * 画面を離れた時点で記録を消し、次のプレイでは必ず新しいIDを作ります。
+   */
+  useEffect(() => {
+    if (options.finished) return;
+    if (!record.current) return;
+    record.current = null;
+    setSavedName('');
+    setRows(null);
+    setStatus('');
+    setFailed(false);
+  }, [options.finished]);
+
   // 結果画面になったら送信します。名前を変えたときは revision が増えて再送されます。
   useEffect(() => {
     if (!options.finished || options.endless) return;
@@ -71,6 +90,14 @@ export function useRankingSubmission(options: Options) {
         // 送った名前を控えておきます。画面の「ランキングの表示」に使います。
         setSavedName(payload.name);
         setRows(next);
+        // この端末の記録にも残します（「この端末の記録」が空にならないように）。
+        const saved = next.find(row => row.id === payload.id);
+        if (saved) {
+          addLocalRanking(
+            competitionKey(options.mode, options.competition, options.limit),
+            saved,
+          );
+        }
         // 100件の中に入っていれば「記録しました」、入っていなければ「圏外」です。
         setStatus(isRanked(next, payload.id ?? '')
           ? '総合ランキングに記録しました'
