@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import {
-  karutaDisplayScoreRate, karutaJudgeHoldMs, karutaMistakeHoldMs, speedWindowMs,
+  karutaDisplayScoreRate, karutaJudgeHoldMs, karutaMistakeHoldMs, levels, speedWindowMs,
 } from './game-rules';
 import type { KarutaDisplayMode, KarutaReadSpeed } from './game-rules';
 import { drawCards, lowerReadingOf, lowerUnitsOf, poemReadUnits, readingOrder } from './karuta-reader';
@@ -379,7 +379,11 @@ export function useKaruta(options: Options) {
       seconds: Math.max(0.001, elapsed.current),
       multiplier: karutaDisplayScoreRate(display),
       cardsPerMinute: cardCount,
-      keysPerCard: takenCount > 0 ? correctKeys / takenCount : 0,
+      /*
+       * 1枚あたりの打数は理論値を使います（ミスで打ち直したぶんを除くため）。
+       * かるたは下の句だけを打つので、下の句の長さ（約32打）と同じ扱いです。
+       */
+      keysPerCard: levels.lower.keysPerCard,
       roundSeconds,
       // かるたは「並んでいる枚数を全部取る」競技なので、達成率は枚数の比で測ります。
       boardCards: cardCount,

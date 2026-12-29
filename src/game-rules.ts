@@ -20,12 +20,16 @@
  * 下がるのは自然なので、暗唱がいちばん高く、句だけがいちばん低くなります。
  * cardsPerMinute は「その難易度で1分に何枚打てるのが標準か」で、
  * 枚数の多さを点数の差にしすぎないために使います。
+ * keysPerCard は1枚あたりの打数の理論値です。実際の打数から求めると、
+ * ミスして打ち直したぶんだけ打数が増え、ミスが多い人ほど難易度の倍率が
+ * 高くなってしまうため、句の長さから決めた固定値を使います。
  */
 export const levels = {
   upper: {
     label: '初級・上の句のみ',
     multiplier: 1,
     cardsPerMinute: 16,
+    keysPerCard: 30.8,
     kpmPerBonusSecond: 60,
     help: '上の句をガイドに沿って打とう。',
   },
@@ -33,6 +37,7 @@ export const levels = {
     label: '初級・下の句のみ',
     multiplier: 1.05,
     cardsPerMinute: 16,
+    keysPerCard: 32.0,
     kpmPerBonusSecond: 60,
     help: '下の句をガイドに沿って打とう。',
   },
@@ -40,6 +45,7 @@ export const levels = {
     label: '中級・一首表示',
     multiplier: 1.55,
     cardsPerMinute: 8,
+    keysPerCard: 62.9,
     kpmPerBonusSecond: 80,
     help: '上下の句を一緒に見ながら、上の句から続けて打とう。',
   },
@@ -47,6 +53,7 @@ export const levels = {
     label: '上級・分割（上→下）',
     multiplier: 1.85,
     cardsPerMinute: 8,
+    keysPerCard: 62.9,
     kpmPerBonusSecond: 100,
     help: '上の句を打つと、札が下の句に切り替わります。',
   },
@@ -54,6 +61,7 @@ export const levels = {
     label: '超級・下の句を暗唱',
     multiplier: 2.3,
     cardsPerMinute: 8,
+    keysPerCard: 62.9,
     kpmPerBonusSecond: 120,
     help: '上の句を打つと札の本文が消えます。下の句を思い出せないときはEnterで読みとローマ字を確認できます。',
   },

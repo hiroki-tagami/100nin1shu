@@ -43,12 +43,21 @@ const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,1
 const modes = ['upper','lower','full','split','recall'];
 /** 難易度ごとの倍率と、1分あたりの基準枚数。src/game-rules.ts と揃えています。 */
 const levels = {
-  upper: { multiplier: 1, cardsPerMinute: 16 },
-  lower: { multiplier: 1.05, cardsPerMinute: 16 },
-  full: { multiplier: 1.55, cardsPerMinute: 8 },
-  split: { multiplier: 1.85, cardsPerMinute: 8 },
-  recall: { multiplier: 2.3, cardsPerMinute: 8 },
+  upper: { multiplier: 1, cardsPerMinute: 16, keysPerCard: 30.8 },
+  lower: { multiplier: 1.05, cardsPerMinute: 16, keysPerCard: 32.0 },
+  full: { multiplier: 1.55, cardsPerMinute: 8, keysPerCard: 62.9 },
+  split: { multiplier: 1.85, cardsPerMinute: 8, keysPerCard: 62.9 },
+  recall: { multiplier: 2.3, cardsPerMinute: 8, keysPerCard: 62.9 },
 };
+/**
+ * 競技かるたの1枚あたりの打数。
+ *
+ * かるたは「読まれた上の句の下の句を探して打つ」遊びなので、
+ * 下の句だけを打つ難易度と同じ長さ（約32打）になります。
+ * 一首ぶん（62.9打）にすると難易度の補正が1.0になり、句を探す難しさが
+ * 点数に反映されません。
+ */
+const karutaKeysPerCard = 32.0;
 /** 競技かるたの既定の制限時間（秒）。 */
 const karutaDefaultSeconds = 90;
 const origins = new Set((process.env.RANKING_ORIGINS || 'http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173').split(',').map(s => s.trim()));
@@ -120,7 +129,9 @@ function deriveInputs(row) {
   const fixed = row.competition === 'fixed';
   const target = row.competition === 'target';
   const hundred = row.competition === 'hundred';
-  const level = karuta ? { multiplier: 1, cardsPerMinute: row.setting } : levels[row.mode];
+  const level = karuta
+    ? { multiplier: 1, cardsPerMinute: row.setting, keysPerCard: karutaKeysPerCard }
+    : levels[row.mode];
   if (!level) return null;
   const cards = Number(row.completed) || 0;
   const keys = Number(row.correct) || 0;
@@ -131,7 +142,7 @@ function deriveInputs(row) {
     seconds,
     multiplier: level.multiplier,
     cardsPerMinute: level.cardsPerMinute,
-    keysPerCard: cards > 0 ? keys / cards : 0,
+    keysPerCard: level.keysPerCard,
     /*
      * 時間の厳しさを測る秒数。
      * 競技かるたの setting は「枚数」なので、既定の制限時間を使います。

@@ -5,12 +5,21 @@ const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [3
 const modes = ['upper', 'lower', 'full', 'split', 'recall'];
 /** 難易度ごとの倍率と、1分あたりの基準枚数。src/game-rules.ts と揃えています。 */
 const levels = {
-  upper: { multiplier: 1, cardsPerMinute: 16 },
-  lower: { multiplier: 1.05, cardsPerMinute: 16 },
-  full: { multiplier: 1.55, cardsPerMinute: 8 },
-  split: { multiplier: 1.85, cardsPerMinute: 8 },
-  recall: { multiplier: 2.3, cardsPerMinute: 8 },
+  upper: { multiplier: 1, cardsPerMinute: 16, keysPerCard: 30.8 },
+  lower: { multiplier: 1.05, cardsPerMinute: 16, keysPerCard: 32.0 },
+  full: { multiplier: 1.55, cardsPerMinute: 8, keysPerCard: 62.9 },
+  split: { multiplier: 1.85, cardsPerMinute: 8, keysPerCard: 62.9 },
+  recall: { multiplier: 2.3, cardsPerMinute: 8, keysPerCard: 62.9 },
 };
+/**
+ * 競技かるたの1枚あたりの打数。
+ *
+ * かるたは「読まれた上の句の下の句を探して打つ」遊びなので、
+ * 下の句だけを打つ難易度と同じ長さ（約32打）になります。
+ * 一首ぶん（62.9打）にすると難易度の補正が1.0になり、句を探す難しさが
+ * 点数に反映されません。
+ */
+const karutaKeysPerCard = 32.0;
 /** 競技かるたの既定の制限時間（秒）。 */
 const karutaDefaultSeconds = 90;
 const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date, inputs';
@@ -83,7 +92,9 @@ function deriveInputs(row) {
   const target = row.competition === 'target';
   const hundred = row.competition === 'hundred';
   /** 難易度の倍率と基準枚数。かるたは難易度を持たないので1.0です。 */
-  const level = karuta ? { multiplier: 1, cardsPerMinute: row.setting } : levels[row.mode];
+  const level = karuta
+    ? { multiplier: 1, cardsPerMinute: row.setting, keysPerCard: karutaKeysPerCard }
+    : levels[row.mode];
   if (!level) return null;
   const cards = Number(row.completed) || 0;
   const keys = Number(row.correct) || 0;
@@ -94,7 +105,12 @@ function deriveInputs(row) {
     seconds,
     multiplier: level.multiplier,
     cardsPerMinute: level.cardsPerMinute,
-    keysPerCard: cards > 0 ? keys / cards : 0,
+    /*
+     * 1枚あたりの打数。実際の打数から求めると、ミスして打ち直したぶんだけ
+     * 打数が増え、ミスが多い人ほど難易度の倍率が高くなってしまいます。
+     * 句の長さから決めた理論値を使います。
+     */
+    keysPerCard: level.keysPerCard,
     /*
      * 時間の厳しさを測る秒数。
      * 競技かるたの setting は「枚数」なので、既定の制限時間を使います。

@@ -321,8 +321,14 @@ export function useRound(options: Options) {
     const roundSeconds = setup.countdown
       ? setup.roundSeconds
       : Math.max(1, elapsed.current);
-    /** 1枚あたりの打数。句だけの難易度は一首の半分ほどになるので、難易度の補正に使います。 */
-    const keysPerCard = done > 0 ? correctKeys / done : 0;
+    /*
+     * 1枚あたりの打数。難易度の補正に使います。
+     *
+     * 実際の打数から求めると、ミスして打ち直したぶんだけ打数が増え、
+     * ミスが多い人ほど難易度の倍率が高くなってしまいます。
+     * 句の長さから決めた理論値（levels の keysPerCard）を使います。
+     */
+    const keysPerCard = level.keysPerCard;
     /** 計算に使った入力。あとから式を変えても再計算できるよう、そのまま保存します。 */
     const options = {
       cards: done,
