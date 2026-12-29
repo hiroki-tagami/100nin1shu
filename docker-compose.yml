@@ -18,13 +18,14 @@ services:
   rankings:
     image: docker.io/library/node:22-alpine
     working_dir: /app
-    command: ["node", "/app/rankings.mjs"]
+    command: ["node", "/app/cloudflare-ranking/server/rankings.mjs"]
     environment:
       HOST: 0.0.0.0
       RANKING_DB: /data/rankings.sqlite
       RANKING_ORIGINS: ${RANKING_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
     volumes:
-      - ./cloudflare-ranking/server/rankings.mjs:/app/rankings.mjs:ro
+      # サーバー本体と、点数を計算する scoring.mjs の両方を読みます。
+      - ./cloudflare-ranking:/app/cloudflare-ranking:ro
       - ranking_data:/data
     ports:
       - "127.0.0.1:8787:8787"

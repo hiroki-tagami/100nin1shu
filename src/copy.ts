@@ -35,6 +35,8 @@ export function scoringHelpText(options: {
   const { mode, level, extendTime, bothHalves } = options;
   return [
     difficultyExplanation(level),
+    reactionExplanation(mode),
+    hintExplanation(mode),
     pressureExplanation(),
     speedExplanation(),
     finishExplanation(),
@@ -44,9 +46,26 @@ export function scoringHelpText(options: {
 
 /** 難易度による点数の違い。 */
 function difficultyExplanation(level: Level) {
-  // 「難易度」と「1.55」の間で行が変わらないよう、幅ゼロの結合子でつなぎます。
+  // 「難易度」と「2.3」の間で行が変わらないよう、幅ゼロの結合子でつなぎます。
   // 式の途中で数値だけが次の行へ落ちると、何倍なのかが読み取りにくくなるためです。
   return `この難易度は1枚あたり\u2060${level.multiplier}\u2060倍の点数になります。`;
+}
+
+/**
+ * とりかかり（読まれてから打ち始めるまでの速さ）の説明。
+ *
+ * 本文が最初から見えている難易度では掛からないので、そのときは何も出しません。
+ */
+function reactionExplanation(mode: VerseMode) {
+  if (mode !== 'recall') return '';
+  return '下の句を思い出し始めてから最初の1打までの速さも点数になります。'
+    + '札を覚えていると読み終わる前に手が動くので、大きく加点されます。';
+}
+
+/** ヒントを見たときの扱い。 */
+function hintExplanation(mode: VerseMode) {
+  if (mode !== 'recall') return '';
+  return 'ヒントを見た札は、もう思い出す手間がないので分割と同じ点数になります。';
 }
 
 /** 制限時間が短いほど高いことを説明します。 */
@@ -56,7 +75,7 @@ function pressureExplanation() {
 
 /** 速さの説明。 */
 function speedExplanation() {
-  return `速く打つほど点数が伸びます（1分あたり${referenceKpm}打が基準で、400打なら約8倍）。ミスが増えると下がります。`;
+  return `速く打つほど点数が伸びます（1分あたり${referenceKpm}打が基準で、400打なら約4倍）。ミスが増えると下がります。`;
 }
 
 /** 完走の扱いの説明。 */

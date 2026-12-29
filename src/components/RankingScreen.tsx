@@ -33,6 +33,17 @@ function rankingTitle(competition: Competition | '') {
   return competitionMeta[competition].short + 'ランキング';
 }
 
+/**
+ * ランキングの見方の切り替え。
+ *
+ * 点数は難易度・とりかかり・お手つきで重みが変わるので、「純粋に速いのは誰か」は
+ * 点数からは分かりません。そこで速度ランキングを対等な見方として並べます。
+ */
+const rankViews = [
+  { key: 'score', label: 'スコア順', note: '難易度・とりかかり・お手つきを含めた総合点' },
+  { key: 'speed', label: '速度順', note: '1分あたりの正打数だけで並べた表' },
+] as const;
+
 // --- みんなの記録 ---------------------------------------------------------
 
 /** みんなの記録（サーバー）のランキング画面。 */
@@ -77,18 +88,23 @@ function SharedRankingView() {
   return (
     <article id="ranking" className="ranking-card">
       <Heading title={speed ? '速度ランキング' : rankingTitle(filters.competition as Competition | '')} />
+      {/*
+        スコア順と速度順の切り替え。
+
+        点数は難易度・とりかかり・お手つきで重みが変わるので、「純粋に速いのは誰か」は
+        点数からは分かりません。そこで速度ランキングを対等な見方として並べます。
+        速度は競技・難易度をまたいで比べられるので、こちらでは絞り込みを使いません。
+      */}
+      <div className="rank-views" role="tablist" aria-label="ランキングの見方">
+        {rankViews.map(view => (
+          <button key={view.key} type="button" role="tab" title={view.note}
+                  aria-selected={speed === (view.key === 'speed')}
+                  onClick={() => setSpeed(view.key === 'speed')}>
+            {view.label}
+          </button>
+        ))}
+      </div>
       <div className="rank-filters global-filters">
-        {/* スコア順と速度順の切り替え。速度は競技・難易度をまたいで比べます */}
-        <label className="view-toggle">並べ方
-          <select value={speed ? 'speed' : 'score'} onChange={e => setSpeed(e.target.value === 'speed')}>
-            <option value="score">スコア順</option>
-            <option value="speed">速度順</option>
-          </select>
-        </label>
-        {/*
-          速度ランキングでは絞り込みを出しません。
-          競技・難易度をまたいで「1分に何打できたか」を比べる表だからです。
-        */}
         {!speed && (
           <>
             <FilterChips label="競技" options={competitionOptions()} value={filters.competition} onChange={selectCompetition} />

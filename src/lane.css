@@ -193,6 +193,27 @@
   .archive-toggle { min-width:140px; }
   .view-toggle { min-width:120px; }
 
+  /*
+   * ランキングの見方（スコア順／速度順）の切り替え。
+   * 点数は難易度やとりかかりで重みが変わるので、速度は対等な別の見方として並べます。
+   * 2つのタブを1本の帯に見せ、選ばれている側を金の帯にします。
+   */
+  .rank-views { display:flex; gap:0; flex-wrap:wrap; margin:16px 0 0; }
+  .rank-views button { cursor:pointer; padding:9px 20px; border:1px solid #637e70;
+    background:#20302d; color:#c9d0c5; font:600 14px/1.4 'Zen Kaku Gothic New',sans-serif;
+    letter-spacing:.04em; }
+  /* 隣り合うタブの枠線を重ねて、つながった帯に見せます */
+  .rank-views button + button { margin-left:-1px; }
+  .rank-views button:first-child { border-radius:4px 0 0 4px; }
+  .rank-views button:last-child { border-radius:0 4px 4px 0; }
+  .rank-views button[aria-selected=true] { background:linear-gradient(180deg,#d9bb7d,#c8a86b);
+    border-color:#b9975a; color:#1b241f; }
+  .rank-views button:focus-visible { outline:3px solid #ffdc88; outline-offset:2px; z-index:1; }
+  @media (max-width:480px) {
+    .rank-views { width:100%; }
+    .rank-views button { flex:1; padding:9px 10px; }
+  }
+
   /* --- 速度ランキング -------------------------------------------------- */
   /*
    * 「平均速度」と「最高速度」の切り替え。

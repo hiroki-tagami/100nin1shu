@@ -12,6 +12,7 @@ Cloudflare Workers の Durable Object（SQLite）に記録を保存します。
 | GET | `/api/rankings?view=speed&metric=average` | 速度ランキング（平均速度順）を返します |
 | GET | `/api/rankings?view=speed&metric=peak` | 速度ランキング（最高速度順）を返します |
 | GET | `/api/rankings?view=migrate` | 保存済みの記録に計算の入力（`inputs`）を逆算して埋めます（移行用・一度きり） |
+| GET | `/api/rankings?view=rescore` | 保存済みの入力の倍率を引き直し、並べ替え用の `score` を計算し直します（一度きり） |
 | POST | `/api/rankings` | プレイ結果を1件登録します |
 
 `view=global` には、絞り込み用に `competition` / `mode` / `limit` を組み合わせて指定できます。
@@ -27,6 +28,15 @@ Cloudflare Workers の Durable Object（SQLite）に記録を保存します。
 
 サーバーには並べ替えと保持件数の判定のため `score` 列も持ちますが、これは
 保存時のキャッシュです。ブラウザは `inputs` から計算した値で並べ替え直します。
+
+そのため点数計算はブラウザ（`src/scoring.ts`）とサーバー（`scoring.mjs`）の
+2か所にあります。片方だけ直すと上位の顔ぶれがずれるので、次の2つでそろえます。
+
+- 記録を保存するとき、`score` は送られてきた値ではなく `inputs` から計算し直す
+- `npm run check:scoring` で、両方の計算が同じ値になるかを確かめる（CI でも実行）
+
+計算方法を変えたときは、`view=rescore` で保存済みの記録を作り直します。
+難易度の倍率のように、計算方法の変更で意味が変わる値が `inputs` に入っているためです。
 
 1つの条件（競技・難易度・枚数）ごとに **1,000件** を保持します。
 
@@ -73,25 +83,20 @@ Cloudflare へのデプロイには `wrangler deploy` を使います。認証�
 - 名前・成績・速度は公開される情報です。
 - 得点はゲーム側で計算しているため、競技用の不正スコア検証は行いません。
 
-## 計算の入力を保存する形への移行
+## 保存済みの記録の作り直し
 
-スコアを保存せず入力（`inputs`）から計算する方式へ変えたため、それ以前の記録には
-`inputs` がありませんでした。main にマージすると、デプロイ後に一度だけ自動で埋めます。
+点数を計算し直す方式にしたので、古い記録には `inputs` がありません。また、難易度の
+倍率のように、計算方法を変えると意味が変わる値も `inputs` に入っています。
+main にマージすると、デプロイ後に一度だけ自動で作り直します。
 
 1. `Deploy Worker` … Worker を公開
-2. `Migrate saved records (once)` … `inputs` を逆算して埋める
+2. `Rescore saved records (once)` … 倍率を引き直し、`score` を計算し直す
 
-移行を実行すると Worker 側に「実行済み」の印が残り、2回目以降は 403 で拒否されます。
-
-### 移行の内容に誤りがあったとき
-
-`--repair` を付けると、いったん埋めた記録も保存済みの値から作り直します（1回だけ）。
-
-```sh
-node cloudflare-ranking/migrate-inputs.mjs <WorkerのURL> --repair
-```
+実行すると Worker 側に「実行済み」の印が残り、2回目以降は 403 で拒否されます。
+逆算だけを行いたいときは `view=migrate`（`inputs` が空の記録だけが対象）を使います。
 
 ### 後片付け
 
-`cloudflare-ranking/migrate-inputs.mjs` を削除して push してください。
-ファイルが無ければ CI の移行手順は自動で省略されます。
+作り直しが済んだら、`cloudflare-ranking/migrate-inputs.mjs` と CI の
+`Rescore saved records (once)` の手順を削除して push してください。
+ファイルが無いあいだは、実行しても 403（実行済み）で止まるだけなので害はありません。

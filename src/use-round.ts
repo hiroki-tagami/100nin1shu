@@ -12,6 +12,7 @@ import {
   levels,
   maxSpeedSeconds,
   maxStreakBonus,
+  recallHintedMultiplier,
   recallLowerBonus,
   speedWindowMs,
 } from './game-rules';
@@ -130,6 +131,30 @@ export function useRound(options: Options) {
   const missedThisPoem = useRef(false);
   /** この句でミスしたか。時間延長の判定に使います。 */
   const missedThisHalf = useRef(false);
+  /**
+   * 暗唱モードで下の句を思い出し始めた時刻。
+   *
+   * 「とりかかり」の計測に使います。上の句を打ち終えて下の句に切り替わった
+   * 瞬間が 0 秒で、最初の1打までの時間が「札を覚えていたか」を表します。
+   */
+  const recallStartedAt = useRef(0);
+  /** 暗唱モードで測った「とりかかり」の合計秒数。 */
+  const reactionSeconds = useRef(0);
+  /** 暗唱モードで「とりかかり」を測った札の枚数。 */
+  const reactionCards = useRef(0);
+  /*
+   * 進行状況の最新値（画面に出す値と同じもの）。
+   *
+   * 時計のタイマーや「次の札へ進む」予約は、始めた時点の値（state）を覚えたまま
+   * 動き続けます。終了の判定をその中から呼ぶと、古い値（0枚・0打）で採点して
+   * しまうため、最新の値をここにも持っておき、採点ではこちらを使います。
+   */
+  const doneRef = useRef(0);
+  const correctKeysRef = useRef(0);
+  const mistakesRef = useRef(0);
+  const hintedRef = useRef(0);
+  /** いまの札の「とりかかり」を測ったか（1枚で1回だけ数えるため）。 */
+  const reactionMeasured = useRef(false);
   /** 固定時間チャレンジで、百首を使い切ったあとに使う次の山札。 */
   const followingDeck = useRef<typeof allPoems | null>(null);
   /** 加点のお知らせを1件ずつ区別するための番号。 */
@@ -264,14 +289,18 @@ export function useRound(options: Options) {
     missedThisPoem.current = false;
     missedThisHalf.current = false;
     setCorrectKeys(0);
+    correctKeysRef.current = 0;
     setLiveSeconds(0);
     setShowMiss(false);
     elapsed.current = 0;
     setIndex(0);
     setDone(0);
+    doneRef.current = 0;
     setHintedCompletions(0);
+    hintedRef.current = 0;
     setScore(0);
     setMistakes(0);
+    mistakesRef.current = 0;
     setTyped('');
     setLeft(setup.roundSeconds);
     setBreakdown(emptyBreakdown(setup.roundSeconds));
@@ -302,6 +331,13 @@ export function useRound(options: Options) {
     cardStartedAt.current = now;
     halfStartedAt.current = now;
     cardCorrectKeys.current = 0;
+    doneRef.current = 0;
+    correctKeysRef.current = 0;
+    mistakesRef.current = 0;
+    hintedRef.current = 0;
+    reactionSeconds.current = 0;
+    reactionCards.current = 0;
+    reactionMeasured.current = false;
     deadline.current = now + setup.roundSeconds * 1000;
     setBreakdown(emptyBreakdown(setup.roundSeconds));
     setInputs(null);
@@ -329,13 +365,22 @@ export function useRound(options: Options) {
      * 句の長さから決めた理論値（levels の keysPerCard）を使います。
      */
     const keysPerCard = level.keysPerCard;
+    /*
+     * 難易度の倍率。
+     *
+     * 暗唱モードでヒントを見た札は、本文が表示されてもう「思い出す」手間がないので、
+     * 分割モードと同じ倍率にします。ヒントを見た札と見ていない札が混ざるときは、
+     * 枚数の割合で按分します。
+     */
+    const cardsDone = doneRef.current;
+    const multiplier = recallMultiplier(mode, level.multiplier, cardsDone, hintedRef.current);
     /** 計算に使った入力。あとから式を変えても再計算できるよう、そのまま保存します。 */
     const options = {
-      cards: done,
-      keys: correctKeys,
-      misses: mistakes,
+      cards: cardsDone,
+      keys: correctKeysRef.current,
+      misses: mistakesRef.current,
       seconds: Math.max(0.001, elapsed.current),
-      multiplier: level.multiplier,
+      multiplier,
       cardsPerMinute: level.cardsPerMinute,
       keysPerCard,
       roundSeconds,
@@ -344,6 +389,9 @@ export function useRound(options: Options) {
       // 固定時間は「山札をどれだけ進めたか」、枚数指定は「打ち切って当たり前」。
       deckCards: setup.fixedTime ? setup.deckSize : undefined,
       finishRequired: setup.timeAttack,
+      // 暗唱モードで測った「とりかかり」。測っていなければ 0 のままです。
+      reactionSeconds: reactionSeconds.current,
+      reactionCards: reactionCards.current,
     };
     const result = scoreRound(options);
     setInputs(scoreInputsOf(options));
@@ -448,6 +496,14 @@ export function useRound(options: Options) {
     // 下の句は空の入力から始めます。
     setTyped('');
     setSplitHalf(1);
+    /*
+     * 暗唱モードは、ここから「下の句を思い出す」時間が始まります。
+     * 最初の1打までの時間を「とりかかり」として記録します。
+     */
+    if (isReactionMeasured(mode, hintShown)) {
+      recallStartedAt.current = now;
+      reactionMeasured.current = false;
+    }
   }
 
   /**
@@ -462,7 +518,10 @@ export function useRound(options: Options) {
 
     setStreak(nextStreak);
     // 下の句の途中でヒントを開いた場合も、その札はヒント使用として扱います。
-    if (mode === 'recall' && hintShown) setHintedCompletions(value => value + 1);
+    if (mode === 'recall' && hintShown) {
+      hintedRef.current += 1;
+      setHintedCompletions(hintedRef.current);
+    }
 
     const bonus = completionSeconds({ clean, extra, speedSeconds });
     /*
@@ -479,7 +538,8 @@ export function useRound(options: Options) {
     missedThisHalf.current = false;
     setSplitHalf(0);
     setHintShown(false);
-    setDone(value => value + 1);
+    doneRef.current += 1;
+    setDone(doneRef.current);
     setTyped('');
 
     if (index + 1 === order.length && !setup.fixedTime) {
@@ -619,7 +679,8 @@ export function useRound(options: Options) {
     missedThisPoem.current = true;
     missedThisHalf.current = true;
     setStreak(0);
-    setMistakes(value => value + 1);
+    mistakesRef.current += 1;
+    setMistakes(mistakesRef.current);
     setShowMiss(true);
     shakeCard();
   }
@@ -633,12 +694,29 @@ export function useRound(options: Options) {
     peakKpm.current = Math.max(peakKpm.current,
       windowKpm(recentKeys.current.length, now - startedAt.current));
     cardCorrectKeys.current += 1;
-    setCorrectKeys(value => value + 1);
+    correctKeysRef.current += 1;
+    setCorrectKeys(correctKeysRef.current);
+    // 暗唱モードで下の句の最初の1打なら、そこまでの時間を「とりかかり」に足します。
+    measureReaction(now);
 
     // 入力がガイド全体と一致したら、その句は打ち終わりです。
     const complete = next === guide.map(part => part.keys).join('');
     if (complete) completeHalf(now, next.length);
     else setTyped(next);
+  }
+
+  /**
+   * 暗唱モードの「とりかかり」を記録します。
+   *
+   * 下の句に切り替わってから最初の1打までの時間です。1枚につき1回だけ数えます。
+   * 暗唱モード以外と、ヒントを見たとき（もう思い出す手間がない）は測りません。
+   */
+  function measureReaction(now: number) {
+    if (!isReactionMeasured(mode, hintShown)) return;
+    if (reactionMeasured.current || !(recallStartedAt.current > 0)) return;
+    reactionSeconds.current += (now - recallStartedAt.current) / 1000;
+    reactionCards.current += 1;
+    reactionMeasured.current = true;
   }
 
   // --- 画面に渡す値 -------------------------------------------------------
@@ -697,6 +775,31 @@ function isUpperHalfOfTwoPartPoem(bothHalves: boolean, half: number, boundary: n
   if (!bothHalves) return false;
   if (boundary === null) return false;
   return half === 0;
+}
+
+/**
+ * 「とりかかり」を測る場面か。
+ *
+ * 本文が消えて下の句を思い出す暗唱モードだけです。
+ * ヒントを見ると本文が表示され、思い出す手間がなくなるので測りません
+ * （そのときは分割モードと同じ扱いになります）。
+ */
+function isReactionMeasured(mode: VerseMode, hintShown: boolean) {
+  return mode === 'recall' && !hintShown;
+}
+
+/**
+ * 暗唱モードの難易度の倍率を求めます。
+ *
+ * ヒントを見ずに思い出せた札は暗唱の倍率、ヒントを見た札は分割と同じ倍率です。
+ * 見ていない札と見た札が混ざるときは、枚数の割合で按分します。
+ * 暗唱モード以外は、そのまま levels の倍率を返します。
+ */
+function recallMultiplier(mode: VerseMode, multiplier: number, done: number, hinted: number) {
+  if (mode !== 'recall' || !(done > 0)) return multiplier;
+  /** ヒントを見た札の割合（0〜1）。 */
+  const share = Math.min(1, Math.max(0, hinted / done));
+  return multiplier * (1 - share) + recallHintedMultiplier * share;
 }
 
 /** 文字入力として扱うキーか（修飾キーや特殊キーは除く）。 */

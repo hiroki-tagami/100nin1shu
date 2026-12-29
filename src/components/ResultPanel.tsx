@@ -114,6 +114,22 @@ function ScoreDetail({ breakdown, deckSize }: {
     { key: 'speed', label: '速さ', value: contribution.speed, note: `×${breakdown.speed.toFixed(2)}（1分あたり ${breakdown.kpm.toLocaleString()} 打）` },
     { key: 'accuracy', label: 'ミスの少なさ', value: contribution.accuracy, note: `×${breakdown.accuracy.toFixed(2)}（ミス率 ${breakdown.missRate.toFixed(1)}%）` },
     { key: 'achievement', label: 'やりとげた量', value: contribution.achievement, note: `×${breakdown.achievement.toFixed(2)}（${cardsDone}枚）` },
+    {
+      key: 'reaction', label: 'とりかかりの速さ', value: contribution.reaction,
+      /*
+       * かるたと暗唱（ヒントなし）だけが対象です。
+       * 倍率が1.0のときは、対象外の難易度か、ヒントを見て測らなかったかのどちらかです。
+       */
+      note: breakdown.reaction === 1
+        ? '×1.00（このプレイでは測っていません）'
+        : `×${breakdown.reaction.toFixed(2)}（読まれてから打ち始めるまで）`,
+    },
+    {
+      key: 'foul', label: 'お手つき', value: contribution.foul,
+      note: breakdown.fouls > 0
+        ? `×${breakdown.foul.toFixed(2)}（お手つき ${breakdown.fouls} 回）`
+        : '×1.00（お手つきなし）',
+    },
   ];
   /** 全体の得点（棒の長さの基準）。0のときは1にして0除算を防ぎます。 */
   const scale = Math.max(1, ...items.map(item => Math.abs(item.value)));

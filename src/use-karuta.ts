@@ -13,7 +13,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import {
-  karutaDisplayScoreRate, karutaJudgeHoldMs, karutaMistakeHoldMs, levels, speedWindowMs,
+  karutaDisplayScoreRate, karutaFoulPenaltySeconds, karutaJudgeHoldMs, karutaMistakeHoldMs,
+  karutaMultiplier, levels, speedWindowMs,
 } from './game-rules';
 import type { KarutaDisplayMode, KarutaReadSpeed } from './game-rules';
 import { drawCards, lowerReadingOf, lowerUnitsOf, poemReadUnits, readingOrder } from './karuta-reader';
@@ -169,6 +170,33 @@ export function useKaruta(options: Options) {
   const cardKeys = useRef(0);
   /** いまの札でミスしたか。正確さの計算に使います。 */
   const missedOnCard = useRef(false);
+  /**
+   * お手つき（読まれた札ではない札を打ち切った）の回数の合計。
+   *
+   * ただの打ち間違い（ミス）とは分けて数えます。お手つきは、ほかの札を
+   * 最後まで打ち切ってしまったという、より大きな取り違えだからです。
+   * スコアの減点と、残り時間の減少に使います。
+   */
+  const fouls = useRef(0);
+  /**
+   * 「とりかかり」の合計秒数。
+   *
+   * 読手が読み始めてから、その札を打ち終えるまでの時間です。
+   * 札を覚えている人ほど、読みが終わる前に取り終えるので短くなります。
+   */
+  const reactionSeconds = useRef(0);
+  /** いまの札の読唱を始めた時刻（「とりかかり」の計測に使います）。 */
+  const readingStartedAt = useRef(0);
+  /*
+   * 成績の最新値（画面に出す値と同じもの）。
+   *
+   * 時計のタイマーは、始めた時点の値（state）を覚えたまま動き続けます。
+   * 終了の判定をその中から呼ぶと、古い値（0枚・0打）で採点してしまうため、
+   * 最新の値をここにも持っておき、採点ではこちらを使います。
+   */
+  const takenRef = useRef<number[]>([]);
+  const correctKeysRef = useRef(0);
+  const mistakesRef = useRef(0);
 
   // --- 読み ---------------------------------------------------------------
   /** 札の番号ごとの下の句の読み。毎回計算し直さないよう、一度だけ作ります。 */
@@ -251,6 +279,8 @@ export function useKaruta(options: Options) {
 
     const built = poemReadUnits(no, readSpeed);
     steps.current = built;
+    // 「とりかかり」は読み始めからの時間で測ります。
+    readingStartedAt.current = performance.now();
     setReadingNo(no);
     setReadUnits([]);
     setReadFinished(false);
@@ -320,7 +350,10 @@ export function useKaruta(options: Options) {
     clearTyping();
     setJudgement(null);
     setMistakes(0);
+    mistakesRef.current = 0;
     setCorrectKeys(0);
+    correctKeysRef.current = 0;
+    takenRef.current = [];
     setLiveSeconds(0);
     setLeft(roundSeconds);
     setScore(0);
@@ -351,6 +384,11 @@ export function useKaruta(options: Options) {
     cardStartedAt.current = now;
     cardKeys.current = 0;
     missedOnCard.current = false;
+    fouls.current = 0;
+    reactionSeconds.current = 0;
+    takenRef.current = [];
+    correctKeysRef.current = 0;
+    mistakesRef.current = 0;
     setBreakdown(emptyBreakdown(roundSeconds));
     setInputs(null);
     setScreen('play');
@@ -366,18 +404,18 @@ export function useKaruta(options: Options) {
     /*
      * 点数はプレイ全体で1回だけ計算します。
      *
-     * 競技かるたは「下の句を探して打つ」遊びなので、ほかの競技の難易度（句の
-     * 見え方）は使いません。代わりに「札のみ」を難しいぶん高い倍率にし、
-     * 1枚あたりの打数を一首ぶんとして扱います。
+     * 競技かるたは「読まれた上の句から下の句を思い出し、盤面から探して打つ」遊びです。
+     * 一首をまるごと覚えていないと取れないので、ほかの難易度より高い倍率にします。
+     * 「札のみ」は絵だけを頼りに探すぶん、さらに高い倍率です。
      */
-    const takenCount = taken.length;
+    const takenCount = takenRef.current.length;
     /** 計算に使った入力。あとから式を変えても再計算できるよう、そのまま保存します。 */
     const scoreOptions = {
       cards: takenCount,
-      keys: correctKeys,
-      misses: mistakes,
+      keys: correctKeysRef.current,
+      misses: mistakesRef.current,
       seconds: Math.max(0.001, elapsed.current),
-      multiplier: karutaDisplayScoreRate(display),
+      multiplier: karutaMultiplier * karutaDisplayScoreRate(display),
       cardsPerMinute: cardCount,
       /*
        * 1枚あたりの打数は理論値を使います（ミスで打ち直したぶんを除くため）。
@@ -385,8 +423,13 @@ export function useKaruta(options: Options) {
        */
       keysPerCard: levels.lower.keysPerCard,
       roundSeconds,
-      // かるたは「並んでいる枚数を全部取る」競技なので、達成率は枚数の比で測ります。
+      // 取った枚数に比例して伸びます（5枚で1.0）。
       boardCards: cardCount,
+      // 読み始めから取り終えるまでの平均時間。「覚えているか」を点数に映します。
+      reactionSeconds: reactionSeconds.current,
+      reactionCards: takenCount,
+      // お手つき（読まれた札ではない札を取った）の回数。
+      fouls: fouls.current,
     };
     const result = scoreRound(scoreOptions);
     setInputs(scoreInputsOf(scoreOptions));
@@ -430,7 +473,8 @@ export function useKaruta(options: Options) {
   /** ミスを記録し、盤面を揺らして「ミス」と表示します。 */
   function registerMiss() {
     missedOnCard.current = true;
-    setMistakes(value => value + 1);
+    mistakesRef.current += 1;
+    setMistakes(mistakesRef.current);
     setShowMiss(true);
     setJudgement('miss');
     shakeBoard();
@@ -447,7 +491,7 @@ export function useKaruta(options: Options) {
    *
    * 「どの札を打ち切ったか」は引数で受け取ります。打ち切った直後の state はまだ古いためです。
    * 読まれた札を打ち切っていれば正解で、札が盤面から消えます。
-   * 読まれた札ではない札を打ち切ったときは失敗です。札は取らず、
+   * 読まれた札ではない札を打ち切ったときは「お手つき」です。札は取らず、
    * 打った文字をすべて取り消して「何も打っていない状態」に戻します。
    */
   function finishCard(cardNos: number[], now: number) {
@@ -457,14 +501,27 @@ export function useKaruta(options: Options) {
 
     if (!isCorrect) {
       // 失敗しても盤面は変えません。入力だけを消し、最初の状態から打ち直せます。
+      fouls.current += 1;
       clearTyping();
       registerMiss();
+      // お手つきは時間も失います。残りが短いときは0にせず、最低1秒は残します。
+      takeAwayTime(karutaFoulPenaltySeconds);
       return;
     }
 
     const nextRemaining = remaining.filter(no => !cardNos.includes(no));
     setRemaining(nextRemaining);
-    setTaken(list => [...list, ...cardNos]);
+    takenRef.current = [...takenRef.current, ...cardNos];
+    setTaken(takenRef.current);
+
+    /*
+     * 「とりかかり」。読み始めから、この札を打ち終えるまでの時間です。
+     * 札を覚えている人ほど、読み終わる前に取り終えるので短くなります。
+     */
+    if (readingStartedAt.current > 0) {
+      reactionSeconds.current += Math.max(0, (now - readingStartedAt.current) / 1000);
+      readingStartedAt.current = 0;
+    }
 
     // 点数はプレイ全体で1回だけ計算します（結果画面で確定）。
     missedOnCard.current = false;
@@ -480,6 +537,18 @@ export function useKaruta(options: Options) {
     }, karutaJudgeHoldMs);
 
     if (nextRemaining.length === 0) finishAt(now);
+  }
+
+  /**
+   * 残り時間を減らします（お手つきの罰）。
+   * 残り1秒を切らないようにして、取り返す余地を残します。
+   */
+  function takeAwayTime(seconds: number) {
+    if (!(seconds > 0) || !(deadline.current > 0)) return;
+    const now = performance.now();
+    const shortened = Math.max(now + 1000, deadline.current - seconds * 1000);
+    deadline.current = Math.min(deadline.current, shortened);
+    setLeft(Math.max(0, Math.ceil((deadline.current - now) / 1000)));
   }
 
   // --- 時計 ---------------------------------------------------------------
@@ -578,7 +647,8 @@ export function useKaruta(options: Options) {
     peakKpm.current = Math.max(peakKpm.current,
       windowKpm(recentKeys.current.length, now - startedAt.current));
     cardKeys.current += 1;
-    setCorrectKeys(value => value + 1);
+    correctKeysRef.current += 1;
+    setCorrectKeys(correctKeysRef.current);
 
     // 打った文字がガイド全体と一致した札があれば、その札を取ります。
     // 下の句が同じ字で始まる札が複数あっても、打ち切った時点で決まります。

@@ -4,6 +4,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import {
+  karutaKeysPerCard, karutaMultiplier, refreshInputs, scoreOf,
+} from '../scoring.mjs';
 
 const database = process.env.RANKING_DB || './data/rankings.sqlite';
 mkdirSync(dirname(database), { recursive: true });
@@ -41,23 +44,18 @@ const presenceTtlMs = 60_000;
 // karuta は競技かるたモード。設定値は並べる札の枚数です。
 const limits = { hundred: [30,60,90], target: [10,25,50,75,100], fixed: [30,60,150,300,600], karuta: [5,10,15,25] };
 const modes = ['upper','lower','full','split','recall'];
-/** 難易度ごとの倍率と、1分あたりの基準枚数。src/game-rules.ts と揃えています。 */
-const levels = {
-  upper: { multiplier: 1, cardsPerMinute: 16, keysPerCard: 30.8 },
-  lower: { multiplier: 1.05, cardsPerMinute: 16, keysPerCard: 32.0 },
-  full: { multiplier: 1.55, cardsPerMinute: 8, keysPerCard: 62.9 },
-  split: { multiplier: 1.85, cardsPerMinute: 8, keysPerCard: 62.9 },
-  recall: { multiplier: 2.3, cardsPerMinute: 8, keysPerCard: 62.9 },
-};
 /**
- * 競技かるたの1枚あたりの打数。
- *
- * かるたは「読まれた上の句の下の句を探して打つ」遊びなので、
- * 下の句だけを打つ難易度と同じ長さ（約32打）になります。
- * 一首ぶん（62.9打）にすると難易度の補正が1.0になり、句を探す難しさが
- * 点数に反映されません。
+ * 難易度ごとの倍率と、1分あたりの基準枚数・1枚あたりの打数。
+ * 点数そのものは scoring.mjs で計算します（src/scoring.ts と同じ式）。
+ * ここに持つのは、保存済みの記録から計算の入力を逆算するときに使うためです。
  */
-const karutaKeysPerCard = 32.0;
+const levels = {
+  upper: { multiplier: 0.6, cardsPerMinute: 16, keysPerCard: 30.8 },
+  lower: { multiplier: 0.7, cardsPerMinute: 16, keysPerCard: 32.0 },
+  full: { multiplier: 1.2, cardsPerMinute: 8, keysPerCard: 62.9 },
+  split: { multiplier: 3.0, cardsPerMinute: 8, keysPerCard: 62.9 },
+  recall: { multiplier: 6.0, cardsPerMinute: 8, keysPerCard: 62.9 },
+};
 /** 競技かるたの既定の制限時間（秒）。 */
 const karutaDefaultSeconds = 90;
 const origins = new Set((process.env.RANKING_ORIGINS || 'http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173').split(',').map(s => s.trim()));
@@ -130,7 +128,7 @@ function deriveInputs(row) {
   const target = row.competition === 'target';
   const hundred = row.competition === 'hundred';
   const level = karuta
-    ? { multiplier: 1, cardsPerMinute: row.setting, keysPerCard: karutaKeysPerCard }
+    ? { multiplier: karutaMultiplier, cardsPerMinute: row.setting, keysPerCard: karutaKeysPerCard }
     : levels[row.mode];
   if (!level) return null;
   const cards = Number(row.completed) || 0;
@@ -163,6 +161,16 @@ function deriveInputs(row) {
  * スコアの計算に使った入力を、保存できる JSON 文字列にします。
  * 形が違うものは保存しません（あとで計算し直せなくなるため）。
  */
+/** 保存されている inputs を、オブジェクトにも JSON 文字列にも対応して読み取ります。 */
+function parseInputs(value) {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' ? parsed : null; }
+    catch { return null; }
+  }
+  return typeof value === 'object' ? value : null;
+}
+
 function inputsJson(inputs) {
   if (!inputs || typeof inputs !== 'object') return null;
   const numbers = ['cards','keys','misses','seconds','multiplier','cardsPerMinute','keysPerCard','roundSeconds'];
@@ -218,7 +226,13 @@ function save(data) {
       // 得点・タイムは初回確定。遅れて届いた古い名前で上書きしない。
       rename.run(name.trim(), revision, id, revision);
     } else {
-      insert.run(id,owner,revision,...group,name.trim(),completed,score,time,peakKpm,averageKpm,mistakes,correct,Date.now(),inputsJson(inputs));
+      /*
+       * 並べ替えに使う score は、送られてきた値ではなく inputs から計算し直します。
+       * クライアントの計算方法とサーバーの式がずれても、保存の時点でそろいます。
+       */
+      const stored = inputsJson(inputs);
+      const computed = scoreOf(parseInputs(stored));
+      insert.run(id,owner,revision,...group,name.trim(),completed,computed ?? score,time,peakKpm,averageKpm,mistakes,correct,Date.now(),stored);
     }
     const key = boardWhere(group);
     db.prepare(`DELETE FROM records WHERE ${key.where} AND id NOT IN (SELECT id FROM records WHERE ${key.where} ${keepOrder})`)
@@ -288,6 +302,37 @@ const server = http.createServer(async (req, res) => {
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
         res.end(JSON.stringify({ scanned: rows.length, updated }));
+        return;
+      }
+      /*
+       * 点数の計算方法を変えたときの作り直し（一度きり）。
+       *
+       * 保存してあるのは計算の入力（inputs）ですが、難易度の倍率のように
+       * 計算方法の変更で意味が変わる値も入っています。倍率をいまの定数から
+       * 引き直し、並べ替えに使う score も計算し直します。
+       * 実行したら印を残すので、2回目以降は拒否されます。
+       */
+      if (query.get('view') === 'rescore') {
+        db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+        const done = db.prepare('SELECT value FROM settings WHERE key=?').get('rescore-v2');
+        if (done) fail(403, '作り直しは実行済みです');
+        const all = db.prepare('SELECT id,competition,mode,inputs FROM records').all();
+        const update = db.prepare('UPDATE records SET inputs=?, score=? WHERE id=?');
+        let updated = 0;
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          for (const row of all) {
+            const parsed = parseInputs(row.inputs);
+            const inputs = refreshInputs(row.competition, row.mode, parsed);
+            const score = scoreOf(inputs);
+            if (!inputs || score == null) continue;
+            update.run(JSON.stringify(inputs), score, row.id);
+            updated += 1;
+          }
+          db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('rescore-v2', String(Date.now()));
+          db.exec('COMMIT');
+        } catch (error) { db.exec('ROLLBACK'); throw error; }
+        res.end(JSON.stringify({ scanned: all.length, updated }));
         return;
       }
       if (query.get('view') === 'global') {

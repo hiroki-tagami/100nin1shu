@@ -1,25 +1,23 @@
 import { DurableObject } from 'cloudflare:workers';
+import {
+  karutaKeysPerCard, karutaMultiplier, refreshInputs, scoreOf,
+} from './scoring.mjs';
 
 // karuta は競技かるたモード。設定値は並べる札の枚数です。
 const limits = { hundred: [30, 60, 90], target: [10, 25, 50, 75, 100], fixed: [30, 60, 150, 300, 600], karuta: [5, 10, 15, 25] };
 const modes = ['upper', 'lower', 'full', 'split', 'recall'];
-/** 難易度ごとの倍率と、1分あたりの基準枚数。src/game-rules.ts と揃えています。 */
-const levels = {
-  upper: { multiplier: 1, cardsPerMinute: 16, keysPerCard: 30.8 },
-  lower: { multiplier: 1.05, cardsPerMinute: 16, keysPerCard: 32.0 },
-  full: { multiplier: 1.55, cardsPerMinute: 8, keysPerCard: 62.9 },
-  split: { multiplier: 1.85, cardsPerMinute: 8, keysPerCard: 62.9 },
-  recall: { multiplier: 2.3, cardsPerMinute: 8, keysPerCard: 62.9 },
-};
 /**
- * 競技かるたの1枚あたりの打数。
- *
- * かるたは「読まれた上の句の下の句を探して打つ」遊びなので、
- * 下の句だけを打つ難易度と同じ長さ（約32打）になります。
- * 一首ぶん（62.9打）にすると難易度の補正が1.0になり、句を探す難しさが
- * 点数に反映されません。
+ * 難易度ごとの倍率と、1分あたりの基準枚数・1枚あたりの打数。
+ * 点数そのものは scoring.mjs で計算します（src/scoring.ts と同じ式）。
+ * ここに持つのは、保存済みの記録から計算の入力を逆算するときに使うためです。
  */
-const karutaKeysPerCard = 32.0;
+const levels = {
+  upper: { multiplier: 0.6, cardsPerMinute: 16, keysPerCard: 30.8 },
+  lower: { multiplier: 0.7, cardsPerMinute: 16, keysPerCard: 32.0 },
+  full: { multiplier: 1.2, cardsPerMinute: 8, keysPerCard: 62.9 },
+  split: { multiplier: 3.0, cardsPerMinute: 8, keysPerCard: 62.9 },
+  recall: { multiplier: 6.0, cardsPerMinute: 8, keysPerCard: 62.9 },
+};
 /** 競技かるたの既定の制限時間（秒）。 */
 const karutaDefaultSeconds = 90;
 const fields = 'id, competition, mode, setting, name, completed, score, time, peakKpm, averageKpm, mistakes, correct, date, inputs';
@@ -91,9 +89,9 @@ function deriveInputs(row) {
   const fixed = row.competition === 'fixed';
   const target = row.competition === 'target';
   const hundred = row.competition === 'hundred';
-  /** 難易度の倍率と基準枚数。かるたは難易度を持たないので1.0です。 */
+  /** 難易度の倍率と基準枚数。かるたは難易度を持たないので専用の倍率を使います。 */
   const level = karuta
-    ? { multiplier: 1, cardsPerMinute: row.setting, keysPerCard: karutaKeysPerCard }
+    ? { multiplier: karutaMultiplier, cardsPerMinute: row.setting, keysPerCard: karutaKeysPerCard }
     : levels[row.mode];
   if (!level) return null;
   const cards = Number(row.completed) || 0;
@@ -125,6 +123,16 @@ function deriveInputs(row) {
   if (fixed) inputs.deckCards = 100;
   if (target) inputs.finishRequired = true;
   return inputs;
+}
+
+/** 保存されている inputs を、オブジェクトにも JSON 文字列にも対応して読み取ります。 */
+function parseInputs(value) {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' ? parsed : null; }
+    catch { return null; }
+  }
+  return typeof value === 'object' ? value : null;
 }
 
 function inputsJson(inputs) {
@@ -291,8 +299,14 @@ export class Rankings extends DurableObject {
         this.sql.exec('UPDATE records SET name=?, revision=? WHERE id=? AND revision < ?',
           row.name.trim(), row.revision, row.id, row.revision);
       } else {
+        /*
+         * 並べ替えに使う score は、送られてきた値ではなく inputs から計算し直します。
+         * クライアントの計算方法とサーバーの式がずれても、保存の時点でそろいます。
+         */
+        const stored = inputsJson(row.inputs);
+        const computed = scoreOf(parseInputs(stored));
         this.sql.exec(`INSERT INTO records ${insertColumns} VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, row.id, owner, row.revision, ...group,
-          row.name.trim(), row.completed, row.score, row.time, row.peakKpm, row.averageKpm, row.mistakes, row.correct, Date.now(), inputsJson(row.inputs));
+          row.name.trim(), row.completed, computed ?? row.score, row.time, row.peakKpm, row.averageKpm, row.mistakes, row.correct, Date.now(), stored);
         const { where, params } = boardWhere(group);
         // 残す件数は「総合ランキング」の表示件数（100件）に合わせます。
         // 10件に絞ると、11位以下に落ちた記録が総合ランキングから消えてしまっていました。
@@ -345,6 +359,33 @@ export class Rankings extends DurableObject {
     this.sql.exec('INSERT INTO settings (key, value) VALUES (?, ?)', key, String(Date.now()));
     return { alreadyDone: false, scanned: rows.length, updated };
   }
+  /**
+   * 点数の計算方法を変えたときに、保存済みの記録を作り直します（一度きり）。
+   *
+   * 保存してあるのは計算の入力（inputs）ですが、難易度の倍率のように
+   * 計算方法の変更で意味が変わる値も入っています。倍率をいまの定数から
+   * 引き直し、並べ替えに使う score も計算し直します。
+   * 実行したら settings 表に印を残すので、2回目以降は拒否されます。
+   */
+  rescore() {
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY, value TEXT NOT NULL
+    )`);
+    const done = this.sql.exec('SELECT value FROM settings WHERE key=?', 'rescore-v2').toArray()[0];
+    if (done) return { alreadyDone: true, scanned: 0, updated: 0 };
+
+    const rows = this.sql.exec('SELECT id, competition, mode, inputs FROM records').toArray();
+    let updated = 0;
+    for (const row of rows) {
+      const inputs = refreshInputs(row.competition, row.mode, parseInputs(row.inputs));
+      const score = scoreOf(inputs);
+      if (!inputs || score == null) continue;
+      this.sql.exec('UPDATE records SET inputs=?, score=? WHERE id=?', JSON.stringify(inputs), score, row.id);
+      updated += 1;
+    }
+    this.sql.exec('INSERT INTO settings (key, value) VALUES (?, ?)', 'rescore-v2', String(Date.now()));
+    return { alreadyDone: false, scanned: rows.length, updated };
+  }
   async fetch(request) {
     try {
       const path = new URL(request.url).pathname;
@@ -368,6 +409,13 @@ export class Rankings extends DurableObject {
         const result = this.migrateInputs({ repair: q.get('repair') === '1' });
         if (result.alreadyDone) {
           return Response.json({ error: '移行は実行済みです' }, { status: 403 });
+        }
+        return Response.json(result);
+      }
+      if (view === 'rescore') {
+        const result = this.rescore();
+        if (result.alreadyDone) {
+          return Response.json({ error: '作り直しは実行済みです' }, { status: 403 });
         }
         return Response.json(result);
       }

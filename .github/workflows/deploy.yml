@@ -36,25 +36,24 @@ jobs:
           wranglerVersion: "4"
           command: deploy --config ./cloudflare-ranking/wrangler.jsonc
 
-      # 計算の入力を保存する形への移行（一度きり）。
-      # 今回は移行済みの記録も作り直すため --repair を付けます。
-      # どちらの印も Worker 側に残るので、2回目以降は拒否されます。
-      # 移行スクリプトを消せば、この手順は自動で省略されます。
-      - name: Migrate saved records (once)
+      # 保存済みの記録の作り直し（一度きり）。
+      # 難易度の倍率をいまの定数から引き直し、並べ替え用の score も計算し直します。
+      # 実行した印は Worker 側に残るので、2回目以降は拒否されます。
+      - name: Rescore saved records (once)
         env:
           WORKER_URL: ${{ steps.worker.outputs.deployment-url }}
         run: |
           if [ ! -f cloudflare-ranking/migrate-inputs.mjs ]; then
-            echo "移行スクリプトが無いので省略します（移行済み）"
+            echo "スクリプトが無いので省略します（作り直し済み）"
             exit 0
           fi
           if [ -z "$WORKER_URL" ]; then
             echo "::error::Worker の URL を取得できませんでした"
             exit 1
           fi
-          # 移行済みなら 403 が返るので、失敗として扱いません。
-          node cloudflare-ranking/migrate-inputs.mjs "$WORKER_URL" --repair \
-            || echo "移行はスキップしました（実行済み）"
+          # 実行済みなら 403 が返るので、失敗として扱いません。
+          node cloudflare-ranking/migrate-inputs.mjs "$WORKER_URL" \
+            || echo "作り直しはスキップしました（実行済み）"
 
   build:
     needs: rankings
@@ -67,6 +66,14 @@ jobs:
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      # 点数はブラウザとランキングAPIの両方で計算します。式がそろっているかを確かめます。
+      - name: Check scoring parity
+        run: |
+          if [ -f cloudflare-ranking/check-scoring.mjs ]; then
+            npm run check:scoring
+          else
+            echo "::warning::check-scoring.mjs が無いので省略します"
+          fi
       - name: Select ranking API for Pages
         env:
           CONFIGURED_API: ${{ vars.VITE_RANKING_API_URL }}
