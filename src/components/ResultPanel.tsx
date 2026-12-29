@@ -106,9 +106,10 @@ function ScoreDetail({ breakdown, deckSize }: {
     {
       key: 'pressure', label: '時間の厳しさ', value: contribution.pressure,
       // 60秒は「そのプレイ全体の制限時間」です（1枚あたりではありません）。
+      // 倍率と括弧の中を別のまとまりにして、括弧の途中で折り返さないようにします。
       note: breakdown.roundSeconds > 0
-        ? `×${breakdown.pressure.toFixed(2)}（全体の制限時間 ${breakdown.roundSeconds} 秒）`
-        : '×1.00（時間の制限なし）',
+        ? <>×{breakdown.pressure.toFixed(2)}<span className="score-item-sub">{`（全体の制限時間 ${breakdown.roundSeconds} 秒）`}</span></>
+        : <>×1.00<span className="score-item-sub">（時間の制限なし）</span></>,
     },
     { key: 'speed', label: '速さ', value: contribution.speed, note: `×${breakdown.speed.toFixed(2)}` },
     { key: 'accuracy', label: '正確さ', value: contribution.accuracy, note: `×${breakdown.accuracy.toFixed(2)}` },
@@ -134,11 +135,16 @@ function ScoreDetail({ breakdown, deckSize }: {
           </li>
         ))}
       </ul>
+      {/*
+        平均点と、点数設計の考え方。
+        1文を1組にして、文の途中ではなく文の切れ目で改行されるようにします。
+        括弧の中（何枚のうち何枚か）は途切れないよう、まとめて1つの要素にします。
+      */}
       <p className="score-note">
-        1枚あたりの平均は {cards.length
+        <span>{`1枚あたりの平均は ${cards.length
           ? Math.round(cards.reduce((sum, card) => sum + card.points, 0) / cards.length)
-          : 0} 点（{deckSize}枚のうち{cards.length}枚）。
-        少ない枚数でも速く正確なら、多い枚数の点数を上回ります。
+          : 0} 点`}<span className="score-item-sub">{`（${deckSize}枚のうち${cards.length}枚）。`}</span></span>
+        <span>少ない枚数でも速く正確なら、多い枚数の点数を上回ります。</span>
       </p>
     </section>
   );
@@ -167,7 +173,14 @@ function RecallSummary({ done, hinted }: {
 function ConditionRanking({ props }: { props: Props }) {
   return (
     <section className="result-ranking" aria-labelledby="result-rank-title">
-      <h3 id="result-rank-title">{props.title} <small>TOP {props.topCount}</small></h3>
+      {/*
+        見出しは「条件名」と「TOP 10」を別々のまとまりにして、
+        条件名の途中（「固定時間チャレン／ジ」など）で折り返さないようにします。
+      */}
+      <h3 id="result-rank-title">
+        <span className="result-ranking-name">{props.title}</span>
+        <small>TOP {props.topCount}</small>
+      </h3>
       {/* どの条件のランキングか */}
       <p className="result-rules">{props.rulesLabel}</p>
 

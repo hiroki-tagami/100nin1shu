@@ -304,9 +304,12 @@ export function SetupPanel(props: Props) {
 
       {/* キーボードで操作するときの案内。四角のいちばん下、中央に置きます */}
       {!playing && (
+        // キーと説明を1組ずつ span にまとめます。組の途中で折り返さず、組と組の間で折り返します。
         <p className="menu-key-hint">
-          <kbd>↑ ↓</kbd> 項目を移動　<kbd>← →</kbd> 選択　
-          <kbd>Enter / Space</kbd> 開始待ちへ　<kbd>Esc</kbd> トップへ
+          <span><kbd>↑ ↓</kbd> 項目を移動</span>
+          <span><kbd>← →</kbd> 選択</span>
+          <span><kbd>Enter / Space</kbd> 開始待ちへ</span>
+          <span><kbd>Esc</kbd> トップへ</span>
         </p>
       )}
 

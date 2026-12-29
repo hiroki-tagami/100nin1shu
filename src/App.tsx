@@ -361,6 +361,23 @@ export function App() {
   const conditionText = setup.classic
     ? (setup.endless ? '時間無制限' : '持ち時間 ' + seconds + '秒')
     : (setup.timeAttack ? cardTarget + '枚の完走タイムを競います' : fixedSeconds + '秒間のクリア枚数を競います');
+  /**
+   * 設定画面の下部に出す説明文。
+   * 点数ルールは1文ずつの配列で受け取り、1文を1行として表示します。
+   * 長い文章をまとめて流し込むと、語の途中で折り返して読みにくくなるためです。
+   */
+  const setupNotes: string[] = karuta
+    ? [
+        `制限時間は${karutaSeconds}秒。打ち切るまで正誤は分かりません。`,
+        'ミスしたら Backspace で入力を取り消して打ち直せます。',
+      ]
+    : setup.endless
+      ? ['採点なしで100首を練習できます。途中でやめるときは Esc。']
+      : scoringHelpText({
+          mode, level, extendTime: setup.extendTime,
+          bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower',
+          roundSeconds: setup.roundSeconds,
+        });
 
   // === 8. 画面の表示 ======================================================
   // ここから下は「どの画面に何を表示するか」を書いた部分です。
@@ -618,13 +635,9 @@ export function App() {
                     ? '読手が上の句を読みますが、読み終わりを待たずに札を打てます。下の句が同じ字で始まる札は同時に反応し、1枚に絞れるまで下の句は表示されません。'
                     : level.help}
                 </p>
-                <p className="setup-scoring">
-                  {karuta
-                    ? `制限時間は${karutaSeconds}秒。打ち切るまで正誤は分かりません。ミスしたら Backspace で入力を取り消して打ち直せます。`
-                    : setup.endless
-                      ? '採点なしで100首を練習できます。途中でやめるときはEsc。'
-                      : scoringHelpText({ mode, level, extendTime: setup.extendTime, bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower', roundSeconds: setup.roundSeconds })}
-                </p>
+                <div className="setup-scoring">
+                  {setupNotes.map(note => <p key={note}>{note}</p>)}
+                </div>
                 {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」で、この条件のランキングに自動登録されます。</p>}
               </div>
             </div>

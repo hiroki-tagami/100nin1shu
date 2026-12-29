@@ -22,6 +22,8 @@ type Level = (typeof levels)[VerseMode];
  * 設定画面に出す「点数の計算方法」の説明文。
  *
  * すべての競技で同じ式を使うので、ここでも「1本の式」として説明します。
+ * 戻り値は文の配列です。1つの長い文章にまとめると、折り返しの位置が
+ * 読みにくくなるため、画面では1文ずつ行を分けて表示します。
  */
 export function scoringHelpText(options: {
   mode: VerseMode;
@@ -37,12 +39,14 @@ export function scoringHelpText(options: {
     `速さは${referenceKpm}正打/分で等倍、速いほど最大2倍。ミスが多いほど減点。`,
     finishExplanation(),
     extendTime ? extensionExplanation(mode, level, bothHalves) : '',
-  ].filter(Boolean).join(' ');
+  ].filter(Boolean);
 }
 
 /** 得点の土台（正打数×難易度）の説明。 */
 function formulaExplanation(level: Level) {
-  return `得点は「正しく打ったキー数×難易度${level.multiplier}倍×時間の厳しさ×速さ×正確さ」の合計。`;
+  // 「難易度」と「1倍」の間で行が変わらないよう、幅ゼロの結合子でつなぎます。
+  // 式の途中で数値だけが次の行へ落ちると、何倍なのかが読み取りにくくなるためです。
+  return `得点は「正しく打ったキー数×難易度\u2060${level.multiplier}\u2060倍×時間の厳しさ×速さ×正確さ」の合計。`;
 }
 
 /** 制限時間が短いほど高いことを説明します。 */

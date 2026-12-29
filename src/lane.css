@@ -4,9 +4,13 @@
 
   /* キーボード操作の案内。設定の四角のいちばん下、中央に置きます */
   .menu-key-hint { margin:14px 0 0; padding-top:12px; border-top:1px solid #3b4c42;
+    display:flex; flex-wrap:wrap; justify-content:center; gap:4px 18px;
     color:#a9b8a6; font-size:12px; line-height:1.6; text-align:center; }
+  /* キーと説明の組。組の途中で折り返さず、組と組の間で折り返します */
+  .menu-key-hint span { white-space:nowrap; }
   .menu-key-hint kbd { padding:1px 5px; border:1px solid #5d7167; border-radius:3px;
-    background:#1c2a25; color:#e6dcc2; font:600 10px/1.6 'DM Mono',monospace; }
+    background:#1c2a25; color:#e6dcc2; font:600 10px/1.6 'DM Mono',monospace;
+    white-space:nowrap; }
   .karuta-menu fieldset:focus-within legend { color:#ffe19c; }
   .karuta-menu .competition-picker { margin-bottom:15px; }
   /* 競技のすぐ下に置く条件（持ち時間・枚数） */
@@ -97,25 +101,63 @@
   .score-item-value { color:#f0d8a3; font:600 13px/1.3 'DM Mono',monospace; font-variant-numeric:tabular-nums;
     white-space:nowrap; text-align:right; }
   .score-item-value small { font:500 10px/1 sans-serif; color:#9aa79f; margin-left:2px; }
-  .score-item-note { grid-column:2 / -1; color:#8b9c92; font:500 10px/1.4 'Zen Kaku Gothic New',sans-serif; }
+  .score-item-note { grid-column:1 / -1; color:#8b9c92; font:500 10px/1.4 'Zen Kaku Gothic New',sans-serif; }
+  /* 括弧の中の補足は、括弧の途中で折り返さないよう1まとまりにします */
+  .score-item-sub { display:inline-block; }
   /* ミスによる減点（マイナスの寄与）は色を変えて、増えた点と区別します */
   .score-items li.is-minus .score-item-bar i { background:linear-gradient(90deg,#8a4a41,#c2705f); }
   .score-items li.is-minus .score-item-value { color:#e2a294; }
   .result-ranking { min-width:0; border:1px solid #827653; border-radius:4px; padding:12px 16px; background:#20302a; }
   .result-ranking h3 { margin:0; font:650 clamp(19px,2.2vw,27px)/1.3 serif; color:#f3e6c7; }
+  /*
+   * 見出しの条件名は、文節の切れ目（「固定時間チャレンジ・」と「30秒ランキング」）で
+   * 折り返します。語の途中で切れないよう auto-phrase を指定しています。
+   */
+  .result-ranking-name { display:inline-block; max-width:100%;
+    font-size:clamp(15px,1.9vw,24px); word-break:auto-phrase; line-break:strict; }
   .result-ranking h3 small { font:650 12px sans-serif; color:#d8c085; white-space:nowrap; }
   .result-rules { margin:3px 0; color:#c3cebd; font-size:12px; }
   .result-place { display:flex; align-items:baseline; gap:12px; margin:4px 0; }
   .result-place span { color:#eee4c9; font-size:14px; }
   .result-place strong { font:700 clamp(34px,5vw,54px)/1.15 serif; color:#f6d88a; }
   .result-place small,.result-place .outside-top { font-size:22px; }
-  .result-ranking .rank-list { position:relative; overflow:auto; max-height:clamp(120px,22vh,240px); min-height:0; margin-top:8px; }
-  .result-ranking .rank-row { height:auto; min-height:47px; padding:6px; gap:3px 8px; font-size:14px; }
+  .result-ranking .rank-list { position:relative; overflow:auto; max-height:clamp(150px,26vh,280px); min-height:0; margin-top:8px; }
+  .result-ranking .rank-row { height:auto; min-height:48px; padding:6px; gap:3px 8px; font-size:15px; }
   .result-ranking .rank-row strong { overflow-wrap:anywhere; min-width:0; }
-  .result-ranking .rank-num,.result-ranking .rank-detail { font-size:12px; }
-  .result-ranking .rank-row>b { font-size:16px; }
+  .result-ranking .rank-num,.result-ranking .rank-detail { font-size:13px; }
+  .result-ranking .rank-row>b { font-size:17px; }
   .rank-current { background:#40503a; box-shadow:inset 3px 0 #f4d584; }
-  .rank-you { display:inline-block; margin-left:.5em; font:600 11px/1.4 sans-serif; color:#ffe5a5; }
+  .rank-you { display:inline-block; margin-left:.5em; font:700 12px/1.4 sans-serif; color:#ffe5a5; }
+
+  /* --- ランキングの強調 -------------------------------------------------- */
+  /*
+   * 上位10位は少し大きく、1〜3位はメダルを付けて目立たせます。
+   * 「最近登録された」記録には NEW を付けます（24時間以内）。
+   */
+  .rank-row.is-top10 { background:linear-gradient(90deg,#24402f,#1d2a25 60%); }
+  .rank-row.is-top10 > strong { font-size:15px; color:#f3ead2; }
+  .rank-row.is-top10 > b { font-size:15px; }
+  .rank-row.is-top3 { box-shadow:inset 3px 0 #c8a86b; }
+  .rank-row.place-1 { box-shadow:inset 3px 0 #f2cf74; background:linear-gradient(90deg,#2f4a34,#1d2a25 62%); }
+  .rank-row.place-2 { box-shadow:inset 3px 0 #c6cdd4; }
+  .rank-row.place-3 { box-shadow:inset 3px 0 #c98f62; }
+  .rank-row.is-top3 > strong { font-size:16px; color:#fff3d6; }
+
+  /* メダル。リボン（i）と丸いメダル（b）を重ねて描きます */
+  .rank-medal { position:relative; display:grid; place-items:center; width:26px; height:30px; flex:none; }
+  .rank-medal i { position:absolute; top:0; width:12px; height:11px;
+    background:linear-gradient(135deg,#b23b32,#7d241d); clip-path:polygon(0 0,50% 100%,100% 0,50% 34%); }
+  .rank-medal b { position:relative; display:grid; place-items:center; width:22px; height:22px; margin-top:7px;
+    border-radius:50%; font:700 12px/1 'DM Mono',monospace; color:#2b2417;
+    box-shadow:inset 0 -1px 2px #0006,0 1px 2px #0005; }
+  .rank-medal.gold b { background:radial-gradient(circle at 32% 28%,#fff3c4,#e5bd52 55%,#a97f21); }
+  .rank-medal.silver b { background:radial-gradient(circle at 32% 28%,#ffffff,#cfd6db 55%,#8b949b); }
+  .rank-medal.bronze b { background:radial-gradient(circle at 32% 28%,#ffd9b8,#cf9256 55%,#8b5a2b); }
+
+  /* 最近登録された記録の NEW 札 */
+  .rank-new { display:inline-block; margin-left:.45em; padding:1px 5px; border-radius:2px;
+    background:#b8443a; color:#fff; font:700 10px/1.4 sans-serif; letter-spacing:.06em;
+    vertical-align:.08em; }
   .rank-speeds { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:3px 16px; margin:0; font-size:12px; }
   .rank-speeds div { display:flex; align-items:baseline; gap:5px; }
   .rank-speeds dt { color:#a8b8ae; }
@@ -128,15 +170,15 @@
     grid-template-columns:44px minmax(0,1fr) 84px 66px minmax(0,1.1fr) 80px 62px 110px;
     gap:8px; align-items:center;
     padding:8px 10px; color:#9aaba4; font:10px 'DM Mono',monospace; letter-spacing:.05em; border-bottom:1px solid #45534a; }
-  .rank-table .rank-row { grid-template-columns:44px minmax(0,1fr) 84px 66px minmax(0,1.1fr) 80px 62px 110px;
-    min-height:44px; padding:8px 10px; font-size:12px; }
-  .rank-table .rank-row .rank-mode { color:#c3cbbf; font-size:11px; }
-  .rank-table .rank-row b { font:14px 'DM Mono'; color:#f0d8a3; }
+  .rank-table .rank-row { grid-template-columns:48px minmax(0,1fr) 92px 70px minmax(0,1.1fr) 86px 68px 118px;
+    min-height:52px; padding:9px 10px; font-size:14px; }
+  .rank-table .rank-row .rank-mode { color:#c3cbbf; font-size:13px; }
+  .rank-table .rank-row b { font:15px 'DM Mono'; color:#f0d8a3; }
   .rank-table .rank-row .rank-detail { color:#a8b8ae; }
   .rank-table .rank-cards { color:#e4dcc4; }
-  .rank-table .rank-cards small { color:#9aa79f; font-size:10px; }
+  .rank-table .rank-cards small { color:#9aa79f; font-size:11px; }
   /* 達成日時。数字の幅をそろえ、日付と時刻の境目で折り返しません */
-  .rank-table .rank-detail.rank-date { color:#8fa196; font:11px 'DM Mono',monospace;
+  .rank-table .rank-detail.rank-date { color:#8fa196; font:12px 'DM Mono',monospace;
     font-variant-numeric:tabular-nums; white-space:nowrap; }
   .rank-filters { display:flex; flex-wrap:wrap; gap:14px; margin:16px 0; align-items:end; }
   .rank-filters label { display:grid; gap:5px; color:#ebd9b3; font:600 13px/1.5 serif; }
@@ -834,8 +876,164 @@
   .score-reasons dd small { display:block; color:#8b9c92; font:500 10px/1.5 'Zen Kaku Gothic New',sans-serif;
     letter-spacing:.02em; }
   .score-note { margin:8px 0 0 !important; color:#8b9c92 !important; font-size:11px !important; line-height:1.7 !important; }
+  /* 平均点と設計の考え方は、文ごとに1行にします（文の途中で折り返されないように） */
+  .score-note > span { display:block; }
 
   /* 判定の表示 */
   .karuta-judge { margin-top:8px; font-family:'Shippori Mincho',serif; font-weight:600; letter-spacing:.1em; }
   .karuta-judge.correct { color:#a8d8b4; }
   .karuta-judge.wrong { color:#e29a8c; }
+
+  /* ===================================================================
+     読みやすさのための文字サイズ
+     ===================================================================
+     プレイ中（screen-play）の札と、設定画面（screen-settings）の項目は
+     画面の高さに収める必要があるため、ここでは変えません。
+     それ以外の画面（トップ・遊び方・ランキング・結果・開始待ち）と、
+     設定画面の下部に置く説明文は、ゆっくり読めるよう大きめにします。
+     =================================================================== */
+
+  /* --- トップ画面 ----------------------------------------------------- */
+  .shell .eyebrow,.shell .section-label { font-size:13px; letter-spacing:.16em; }
+  .shell .hero-copy > p { font-size:16px; line-height:1.95; }
+  /* 2つの文はそれぞれ1行ずつ置き、入りきらない文だけを折り返します */
+  .shell .hero-copy > p > span { display:block; }
+  .shell .hero-note { font-size:13px; }
+  .shell .primary,.shell .start-inline { font-size:15px; }
+  .shell .text-link { font-size:14px; }
+  .shell .card-annotation { font-size:12px; }
+  .shell .card-annotation span { font-size:13px; }
+  .shell .hero-counter small { font-size:12px; }
+  .shell .art-stamp { font-size:15px; }
+
+  /* --- ヘッダーとフッター --------------------------------------------- */
+  .shell .topbar nav button,.shell footer button { font-size:clamp(13px,1.7vw,16px); }
+  .shell .brand-sub { font-size:11px; letter-spacing:.14em; }
+  .shell .online-badge { font-size:13px; }
+  .shell .online-badge strong { font-size:15px; }
+  .shell > footer { font-size:12px; }
+
+  /*
+   * ロゴ・メニュー・参加人数は、途中で折り返しません。
+   * 幅が足りないときに折り返すと「遊び方」が1文字ずつ縦に積もり、
+   * 文章の途中で切れたように見えるためです。代わりに段を分けます（下のメディアクエリ）。
+   */
+  .shell .brand,.shell .topbar nav button { flex:none; white-space:nowrap; }
+
+  /*
+   * ヘッダーは、幅が足りないときに2段へ組み替えます。
+   * 1段目にロゴ、2段目に参加人数とメニューを置きます。
+   * プレイ中は盤面の高さを優先するので、2段にはせずロゴを印だけにします。
+   */
+  @media (max-width:620px) {
+    .shell:not(.screen-play) .topbar { height:auto; min-height:0; padding-block:8px; flex-wrap:wrap; gap:4px 0; }
+    .shell:not(.screen-play) .topbar-side { flex:1 1 100%; justify-content:space-between; gap:10px; }
+    .shell.screen-play .topbar .brand > span:last-child { display:none; }
+  }
+
+  /* --- 遊び方・ランキング（lower-grid） -------------------------------- */
+  .shell .lower-grid h2 { font-size:clamp(22px,2.6vw,30px); }
+  .shell .steps b { font-size:13px; }
+  .shell .steps strong { font-size:16px; }
+  .shell .steps p { font-size:14px; line-height:1.8; }
+  .shell .scoring-guide h3 { font-size:19px; }
+  .shell .scoring-guide dl { font-size:14px; line-height:1.8; grid-template-columns:170px 1fr; }
+  .shell .ranking-heading h2 { font-size:clamp(22px,2.6vw,30px); }
+  .shell .rank-filters legend,.shell .rank-filters label { font-size:15px; }
+  .shell .rank-filters select,.shell .rank-filters input { font-size:15px; }
+  .shell .chip-body { font-size:15px; padding:7px 13px; }
+  .shell .setting-chip .chip-label { font-size:14px; }
+  .shell .empty-rank { font-size:13px; }
+  .shell .ranking-foot { font-size:11px; }
+
+  /* --- 開始待ち ------------------------------------------------------- */
+  .shell .ready-message p { font-size:16px; }
+  .shell .ready-message h1 { line-height:1.4; }
+
+  /* --- 結果画面 ------------------------------------------------------- */
+  .shell .result-kicker { font-size:12px; }
+  .shell .result-summary { font-size:14px !important; }
+  .shell .result-ranking h3 { font-size:clamp(20px,2.3vw,27px); }
+  .shell .result-rules { font-size:14px; }
+  .shell .rank-name-field { font-size:14px; }
+  .shell .rank-name-field input { font-size:14px; padding:8px 11px; }
+  .shell .save-current { font-size:12px; }
+  .shell .score-detail h3 { font-size:14px; }
+  .shell .score-item-label { font-size:13px; }
+  .shell .score-item-value { font-size:15px; }
+  .shell .score-item-note { font-size:12px; }
+  .shell .score-detail .score-note { font-size:12px !important; }
+  .shell .typing-stats dt { font-size:14px; }
+  .shell .typing-stats dd { font-size:21px; }
+  .shell .typing-stats .per-second { font-size:15px; }
+  .shell .record-status { font-size:13px !important; }
+  .shell .restart { font-size:13px; }
+
+  /* --- 設定画面の下部に置く説明文 ------------------------------------- */
+  .shell .setup-start p { font-size:15px; line-height:1.9; }
+  .shell .menu-key-hint { font-size:14px; }
+  /*
+   * 点数ルールは1文ずつ段落に分けます。
+   * 1つの段落にまとめると、文の切れ目と折り返しの位置がずれて読みにくくなるためです。
+   */
+  .shell .setup-scoring { display:grid; gap:2px 0; }
+
+  /*
+   * ===================================================================
+   * 文章の折り返し
+   * ===================================================================
+   * 日本語は語の区切りに空白がないため、そのままだと「上の句から下の」／「句まで。」
+   * のように語の途中で改行されます。文節の切れ目で折り返すよう指定します。
+   *
+   *   ・word-break:auto-phrase … 文節の切れ目で折り返す（対応ブラウザのみ）
+   *   ・line-break:strict       … 小書き文字や長音など、行頭に置けない文字を守る
+   *   ・text-wrap:pretty        … 最終行が1〜2文字だけにならないよう調整する
+   *
+   * 札（.karuta-column）や入力ガイド（.reading-lane）は1文字ずつ制御しているので
+   * 対象から外します。
+   */
+  .shell p,.shell dd,.shell dt,.shell li,.shell figcaption,
+  .shell .steps strong,.shell .result-summary,.shell .result-rules,
+  .shell .score-item-note,.shell .score-note,.shell .board-tip {
+    word-break:auto-phrase; line-break:strict; text-wrap:pretty; }
+  .shell h1,.shell h2,.shell h3,.shell .ready-message h1 { text-wrap:balance; }
+
+  /*
+   * ボタンと見出しの短い語は、単語の途中で折り返しません。
+   * 「挑戦をはじめ／る」のように1文字だけ次行へ落ちるのを防ぎます。
+   * 入りきらないときは、ボタン自体を次の段へ送ります。
+   */
+  .shell .primary,.shell .text-link,.shell .start-inline,.shell .menu-start,
+  .shell .ready-launch,.shell .ready-back,.shell .restart,.shell .save-current,
+  .shell .archive-toggle,.shell .chip-body,.shell .result-kicker,
+  .shell .score-item-label,.shell .rank-name-field > span,.shell .rank-you,.shell .rank-new
+    { white-space:nowrap; }
+  .shell .hero-buttons { flex-wrap:wrap; }
+
+  /*
+   * 単位（「正打/分」「枚」など）は数字と切り離さず、途中で折り返しません。
+   * 「9936正打／分」のように単位だけが次の行へ落ちるのを防ぎます。
+   */
+  .match-hud dd small,.board-stats small,.typing-stats dd small,.score-item-value small
+    { white-space:nowrap; }
+
+  /* 狭い画面では、大きすぎて折り返しが増えないよう一段下げます */
+  @media (max-width:620px) {
+    .shell .hero-copy > p { font-size:15px; }
+    .shell .scoring-guide dl { font-size:13px; grid-template-columns:1fr; gap:6px 0; }
+    .shell .setup-start p { font-size:14px; }
+    .shell .chip-body { font-size:14px; }
+    /*
+     * 結果画面のランキング見出し（「固定時間チャレンジ・30秒ランキング」など）は
+     * 語の途中で折り返さないよう文字を小さくし、「TOP 10」は次の行へ送ります。
+     */
+    .shell .result-ranking h3 { font-size:15px; }
+    .shell .result-ranking h3 small { display:block; margin-top:2px; }
+    /*
+     * 遊び方の3ステップは、狭い画面では1列に積みます。
+     * 3列のままだと1列あたり80pxほどしか残らず、1行に4〜5文字しか入らないため
+     * 語の途中で何度も折り返して読みにくくなります。
+     */
+    .shell .steps { grid-template-columns:minmax(0,1fr); gap:14px; }
+    .shell .steps p { font-size:13px; }
+  }
