@@ -259,12 +259,15 @@ export function scoreInputsOf(options: RoundScoreOptions): ScoreInputs {
  *
  *   ・かるた        … 盤面の枚数のうち何枚取れたか
  *   ・枚数指定      … 打ち切るのが前提なので1.0（速さだけで競う）
- *   ・固定時間      … 山札のうち何枚進めたか
+ *   ・固定時間      … 1.0（何枚打てたかは速さで評価する）
  *   ・100首         … 100首のうち何首打ち切ったか
  *   ・そのほか      … 基準枚数に対して、その時間で何枚打てたか
  *
- * 「枚数 ÷ 基準枚数」を固定時間に使うと、速さの倍率と達成の割合が同じこと
- * （速く打てた）を二重に評価してしまうため、山札の枚数で測ります。
+ * 固定時間チャレンジは「制限時間内に何枚打てるか」を競う競技なので、
+ * 打った枚数は速さの倍率がそのまま表します。達成の割合でも枚数を測ると、
+ * 同じことを二重に評価してしまいます。
+ * また、山札（100首）に対する割合で測ると、60秒では100首打ち切れないため
+ * 常に減点になってしまいます（8枚なら 0.08）。
  */
 function achievementOf(
   options: RoundScoreOptions,
@@ -277,16 +280,11 @@ function achievementOf(
   }
   if (options.finishRequired) return cards > 0 ? 1 : 0;
   if (options.hundredMode) return Math.max(0, cards) / 100;
-  if (options.deckCards != null) {
-    if (!(options.deckCards > 0)) return 0;
-    /*
-     * 山札をどれだけ進めたか。ただし0にはしません。
-     * 固定時間チャレンジは「短い時間で何枚打てるか」を競うので、山札100枚に対して
-     * 8枚でも「その時間で打てるだけ打った」評価が必要です。下限を0.25にして、
-     * 少数でも打てば点が残るようにします。
-     */
-    return Math.min(1, Math.max(0.25, Math.max(0, cards) / options.deckCards));
-  }
+  /*
+   * 固定時間チャレンジ。何枚打てたかは速さの倍率が表すので、達成の割合は
+   * 1.0 固定にします（1枚も打てなければ0）。
+   */
+  if (options.deckCards != null) return cards > 0 ? 1 : 0;
   return achievementRate(cards, cardsPerMinute, seconds);
 }
 
