@@ -100,7 +100,7 @@ export function useRankingSubmission(options: Options) {
         }
         // 100件の中に入っていれば「記録しました」、入っていなければ「圏外」です。
         setStatus(isRanked(next, payload.id ?? '')
-          ? '総合ランキングに記録しました'
+          ? 'この条件のランキングに記録しました'
           : '今回はランキング圏外です');
       })
       .catch(() => {

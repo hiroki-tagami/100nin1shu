@@ -571,9 +571,8 @@ export function App() {
                   deckSize={karuta ? karutaCards : setup.deckSize}
                   rows={submission.rows}
                   resultId={resultId}
-                  rulesLabel={karuta
-                    ? '競技かるた・' + karutaCards + '枚'
-                    : setup.matchLabel + (setup.classic ? '・開始' + seconds + '秒' : '') + ' ／ ' + level.label}
+                  title={karuta ? '競技かるた・' + karutaCards + '枚ランキング' : setup.matchLabel + 'ランキング'}
+                  rulesLabel={karuta ? '読まれた下の句を探して打つ' : level.label}
                   topCount={resultTopCount}
                 />
               )}
@@ -624,7 +623,7 @@ export function App() {
                       ? '採点なしで100首を練習できます。途中でやめるときはEsc。'
                       : scoringHelpText({ mode, level, extendTime: setup.extendTime, bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower', roundSeconds: setup.roundSeconds })}
                 </p>
-                {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」で総合ランキングに自動登録されます。</p>}
+                {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」で、この条件のランキングに自動登録されます。</p>}
               </div>
             </div>
           )}

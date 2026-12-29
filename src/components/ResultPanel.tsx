@@ -65,7 +65,9 @@ type Props = {
   rows: RecordRow[] | null;
   /** 今回の記録のID（ランキングの「今回」の行を強調します）。 */
   resultId?: string;
-  /** ランキングの見出しに出す条件（「100首モード・開始30秒 ／ 初級」など）。 */
+  /** ランキングの見出し（「枚数指定タイムアタック・10枚」など、どの条件の順位か）。 */
+  title: string;
+  /** ランキングの見出しの下に出す補足（「初級・上の句のみ」など）。 */
   rulesLabel: string;
   /** ランキングの表示件数。 */
   topCount: number;
@@ -155,7 +157,10 @@ function RecallSummary({ done, hinted }: {
 }
 
 /**
- * 総合ランキング。
+ * この条件のランキング。
+ *
+ * 送信への応答で返るのは「同じ競技・難易度・枚数」の上位だけです
+ * （全体のランキングではありません）。見出しもその条件が分かる名前にします。
  * 名前はこの中で直接入力します（入力欄から離れた時点で反映）。
  */
 function RankingSection({ props }: { props: Props }) {
@@ -166,7 +171,7 @@ function RankingSection({ props }: { props: Props }) {
 
   return (
     <section className="result-ranking" aria-labelledby="result-rank-title">
-      <h3 id="result-rank-title">総合ランキング <small>TOP {props.topCount}</small></h3>
+      <h3 id="result-rank-title">{props.title} <small>TOP {props.topCount}</small></h3>
       {/* どの条件のランキングか */}
       <p className="result-rules">{props.rulesLabel}</p>
 
