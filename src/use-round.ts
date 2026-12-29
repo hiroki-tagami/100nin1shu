@@ -12,6 +12,7 @@ import {
   levels,
   maxSpeedSeconds,
   maxStreakBonus,
+  recallHintedMultiplier,
   recallLowerBonus,
   speedWindowMs,
 } from './game-rules';
@@ -19,7 +20,11 @@ import type { VerseMode } from './game-rules';
 import { acquireCardImage, cardArtwork } from './poem-cards';
 import { alignPoem, allPoems, poemReading, upperReadingLength } from './poem-text';
 import { compileReading, completedKana } from './roman-guide';
-import { accuracyRate, allocateTimeBonus, cleanPointsFor, speedPointsFor, typingMetrics, windowKpm } from './scoring';
+import {
+  allocateTimeBonus, completionBonus, emptyBreakdown, scoreCard, speedBonusSeconds,
+  summarizeBreakdown, typingMetrics, windowKpm,
+} from './scoring';
+import type { ScoreBreakdown } from './scoring';
 import { shufflePoems } from './round-setup';
 import type { RoundSetup } from './round-setup';
 import { cheer, playKeySound, playTimeBonusSound } from './sounds';
@@ -82,6 +87,11 @@ export function useRound(options: Options) {
   const [liveSeconds, setLiveSeconds] = useState(0);
   /** 現在のスコア（点）。 */
   const [score, setScore] = useState(0);
+  /**
+   * 点数の内訳。結果画面で「どうやってこの点になったか」を出すために残します。
+   * 最後の1枚の倍率ではなく、プレイ全体で実際に使った倍率の平均を持ちます。
+   */
+  const [breakdown, setBreakdown] = useState<ScoreBreakdown>(emptyBreakdown());
   /** 残り時間（秒）。 */
   const [left, setLeft] = useState(setup.roundSeconds);
   /** 連続でノーミスした枚数。0 に戻るとボーナスも止まります。 */
@@ -119,6 +129,10 @@ export function useRound(options: Options) {
   const followingDeck = useRef<typeof allPoems | null>(null);
   /** 加点のお知らせを1件ずつ区別するための番号。 */
   const bonusId = useRef(0);
+  /** 札ごとの得点の記録。結果画面の内訳（正打数・倍率）に使います。 */
+  const cards = useRef<ScoreBreakdown['cards']>([]);
+  /** 完走ボーナス。結果画面に出すため、確定した値を残します。 */
+  const finishBonus = useRef(0);
   /** ミスしたときの揺れアニメーション。連続ミスで重ならないように保持します。 */
   const missShake = useRef<Animation | null>(null);
 
@@ -259,6 +273,9 @@ export function useRound(options: Options) {
     setMistakes(0);
     setTyped('');
     setLeft(setup.roundSeconds);
+    cards.current = [];
+    finishBonus.current = 0;
+    setBreakdown(emptyBreakdown(setup.roundSeconds));
   }
 
   /**
@@ -286,15 +303,24 @@ export function useRound(options: Options) {
     halfStartedAt.current = now;
     cardCorrectKeys.current = 0;
     deadline.current = now + setup.roundSeconds * 1000;
+    cards.current = [];
+    finishBonus.current = 0;
+    setBreakdown(emptyBreakdown(setup.roundSeconds));
     setScreen('play');
   }
 
   /**
    * プレイを終えて結果画面に移ります。
-   * 経過時間を確定させてから画面を切り替えます。
+   *
+   * completedCards は「最後まで打ち切った枚数」です。時間切れで終わったときは
+   * その時点の枚数を渡してもらい、完走していなければ完走ボーナスは0になります。
    */
-  function finishAt(now: number) {
+  function finishAt(now: number, completedCards = done, completedAll = false) {
     elapsed.current = (now - startedAt.current) / 1000;
+    // 完走ボーナスは、最後まで打ち切ったときだけ加点します。
+    const bonus = completedAll ? finishBonusPoints(completedCards) : 0;
+    if (bonus > 0) setScore(previous => previous + bonus);
+    setBreakdown(summarizeBreakdown([...cards.current], setup.roundSeconds, bonus));
     setScreen('result');
   }
 
@@ -317,21 +343,19 @@ export function useRound(options: Options) {
    * 「何点入ったか」「何秒延びたか」をまとめて扱うための共通処理です。
    */
   function markMilestone(title: string, bonus: number, call: string, now: number,
-    extra: { points?: number; speedPoints?: number; speedSeconds?: number } = {}) {
+    extra: { points?: number; speedSeconds?: number } = {}) {
     // extra に何も入っていなければ 0 として扱います。
-    const { points = 0, speedPoints = 0, speedSeconds = 0 } = extra;
+    const { points = 0, speedSeconds = 0 } = extra;
     const time = applyTimeBonus(now, bonus);
     const addedSeconds = time.addedSeconds;
-    const convertedPoints = time.convertedPoints;
 
-    const totalPoints = points + convertedPoints;
-    if (totalPoints > 0) setScore(previous => previous + totalPoints);
+    if (points > 0) setScore(previous => previous + points);
 
     // 通常の延長を先に配分し、速度由来の秒数は実際に増えた分だけ表示します。
     const addedSpeedSeconds = Math.max(0, addedSeconds - (bonus - speedSeconds));
     setMilestone({
-      title, seconds: addedSeconds, points: totalPoints, speedPoints,
-      speedSeconds: addedSpeedSeconds, convertedPoints, id: ++bonusId.current,
+      title, seconds: addedSeconds, points,
+      speedSeconds: addedSpeedSeconds, id: ++bonusId.current,
     });
     if (voiceOn) cheer(call);
   }
@@ -341,8 +365,8 @@ export function useRound(options: Options) {
    * 画面表示と同じ秒単位で配分し、開始時に60秒を超えていても締切は短縮しません。
    */
   function applyTimeBonus(now: number, bonus: number) {
-    if (bonus <= 0) return { addedSeconds: 0, convertedPoints: 0 };
-    if (!setup.extendTime) return { addedSeconds: 0, convertedPoints: 0 };
+    if (bonus <= 0) return { addedSeconds: 0, remaining: 0 };
+    if (!setup.extendTime) return { addedSeconds: 0, remaining: 0 };
 
     const remainingBefore = Math.ceil((deadline.current - now) / 1000);
     const result = allocateTimeBonus(remainingBefore, bonus);
@@ -380,7 +404,7 @@ export function useRound(options: Options) {
     if (!setup.extendTime || missedThisHalf.current) return 0;
     const seconds = (now - halfStartedAt.current) / 1000;
     const { kpm } = typingMetrics(halfKeys, 0, seconds);
-    return Math.min(maxSpeedSeconds, Math.floor(kpm / level.kpmPerBonusSecond));
+    return speedBonusSeconds(kpm, level.kpmPerBonusSecond, maxSpeedSeconds);
   }
 
   /** 上の句を打ち終えたときの処理（分割モードなど）。下の句の入力へ切り替えます。 */
@@ -413,10 +437,17 @@ export function useRound(options: Options) {
     if (mode === 'recall' && hintShown) setHintedCompletions(value => value + 1);
 
     const bonus = completionSeconds({ clean, extra, speedSeconds });
-    const { points, speedPoints } = cardScore(now, clean);
+    const scored = cardScore(now);
+
+    // 結果画面の内訳に出せるよう、札ごとの得点と倍率を残します。
+    cards.current.push({
+      keys: scored.keys, points: scored.points, difficulty: scored.difficulty,
+      pressure: scored.pressure, speed: scored.speed, accuracy: scored.accuracy,
+    });
+    setBreakdown(summarizeBreakdown([...cards.current], setup.roundSeconds, finishBonus.current));
 
     markMilestone(completionTitle(clean, nextStreak, extra),
-      bonus, praiseFor(extra, clean), now, { points, speedPoints, speedSeconds });
+      bonus, praiseFor(extra, clean), now, { points: scored.points, speedSeconds });
 
     missedThisPoem.current = false;
     missedThisHalf.current = false;
@@ -426,7 +457,8 @@ export function useRound(options: Options) {
     setTyped('');
 
     if (index + 1 === order.length && !setup.fixedTime) {
-      finishAt(now);
+      // 最後の札を打ち切ったので、枚数は「いまの1枚」を足した数で確定します。
+      finishAt(now, done + 1, true);
       return;
     }
 
@@ -468,24 +500,47 @@ export function useRound(options: Options) {
     return clean ? 'お見事！' : 'いいね！';
   }
 
-  /** 1枚クリアしたときの点数を計算します（無制限練習では0点）。 */
-  function cardScore(now: number, clean: boolean) {
-    if (setup.endless) return { points: 0, speedPoints: 0 };
+  /**
+   * 1枚クリアしたときの点数を計算します（無制限練習では0点）。
+   *
+   * 正打数・難易度・制限時間・速さ・正確さを1本の式で掛け合わせます。
+   * 計算は scoring.ts に任せ、ここでは「どの札を、何秒で、何打で打ったか」を渡すだけです。
+   */
+  function cardScore(now: number) {
+    const secondsOnCard = Math.max(0.001, (now - cardStartedAt.current) / 1000);
+    /** この札で使う難易度の倍率。暗唱でヒントを見た下の句は分割と同じ扱いです。 */
+    const difficulty = mode === 'recall' && hintShown && half === 1
+      ? recallHintedMultiplier
+      : level.multiplier;
+    const result = scoreCard({
+      difficulty,
+      roundSeconds: setup.roundSeconds,
+      keys: cardCorrectKeys.current,
+      seconds: secondsOnCard,
+      missed: missedThisPoem.current,
+    });
+    if (setup.endless) return { ...result, points: 0 };
+    return result;
+  }
 
-    // 暗唱でヒントを見た札は、分割モードと同じ基本点になります。
-    const basePoints = mode === 'recall' && hintShown ? levels.split.points : level.points;
-    const secondsOnCard = (now - cardStartedAt.current) / 1000;
-    const { kpm } = typingMetrics(cardCorrectKeys.current, 0, secondsOnCard);
-
-    // 速いほど加点し、ミスが多いほど減点します。
-    const speedPoints = speedPointsFor(basePoints, kpm);
-    const cleanPoints = clean ? cleanPointsFor(basePoints) : 0;
-
-    // この札でのミス率。速く打ててもミスが多いと点が伸びません。
-    const { missRate } = typingMetrics(cardCorrectKeys.current, missedThisPoem.current ? 1 : 0, secondsOnCard);
-    const rate = accuracyRate(Number(missRate));
-    const points = Math.round((basePoints + cleanPoints + speedPoints) * rate);
-    return { points, speedPoints };
+  /**
+   * 完走ボーナス。最後まで打ち切ったときだけ加点します（無制限練習では0点）。
+   *
+   * 100首モードで全首クリアした場合と、枚数指定タイムアタックで目標枚数を
+   * 打ち切った場合が対象です。固定時間チャレンジは時間切れで終わるため対象外です。
+   */
+  function finishBonusPoints(completedCards: number) {
+    if (setup.endless || completedCards <= 0) return 0;
+    const { kpm, missRate } = typingMetrics(correctKeys, mistakes, elapsed.current);
+    const bonus = completionBonus({
+      difficulty: level.multiplier,
+      roundSeconds: setup.roundSeconds,
+      cards: completedCards,
+      averageKpm: kpm,
+      missRate: Number(missRate),
+    });
+    finishBonus.current = bonus;
+    return bonus;
   }
 
   /** 次の札へ進みます。山札を使い切ったら作り直します。 */
@@ -627,7 +682,7 @@ export function useRound(options: Options) {
     poemLines, boundary, reading, kanaPosition, guideParts, guideLength, verse,
     half, halfName, recallingLower, hiddenGuide, visibleLines,
     // 計測値
-    measured, peakKpm, speedKpm, remainingCards, elapsed,
+    measured, peakKpm, speedKpm, remainingCards, elapsed, breakdown,
     // 操作
     resetRound, prepareRound, begin, finishAt, showHint, markMilestone,
   };

@@ -9,38 +9,50 @@ import {
   levels,
   maxSpeedSeconds,
   maxStreakBonus,
-  pointsPerExcessSecond,
   recallLowerBonus,
+  referenceKpm,
+  referenceSeconds,
   timeBonusCeiling,
 } from './game-rules';
 import type { VerseMode } from './game-rules';
 
 type Level = (typeof levels)[VerseMode];
 
-/** 設定画面に出す「点数の計算方法」の説明文。 */
+/**
+ * 設定画面に出す「点数の計算方法」の説明文。
+ *
+ * すべての競技で同じ式を使うので、ここでも「1本の式」として説明します。
+ */
 export function scoringHelpText(options: {
   mode: VerseMode;
   level: Level;
   extendTime: boolean;
   bothHalves: boolean;
+  roundSeconds: number;
 }) {
   const { mode, level, extendTime, bothHalves } = options;
-  const base = baseExplanation(mode, level);
-  const clean = cleanExplanation(mode);
-  const speed = '入力速度でも加点。200正打/分で基本点の50%、最大100%まで。ミス率が高いほど減点。';
-
-  if (!extendTime) return [base, clean, speed].join(' ');
-  return [base, clean, speed, extensionExplanation(mode, level, bothHalves)].join(' ');
+  return [
+    formulaExplanation(level),
+    pressureExplanation(),
+    `速さは${referenceKpm}正打/分で等倍、速いほど最大2倍。ミスが多いほど減点。`,
+    finishExplanation(),
+    extendTime ? extensionExplanation(mode, level, bothHalves) : '',
+  ].filter(Boolean).join(' ');
 }
 
-function baseExplanation(mode: VerseMode, level: Level) {
-  if (mode !== 'recall') return '1枚クリアで' + level.points + '点。';
-  return 'ヒントなしで下の句を詠めば' + level.points + '点、ヒントを見た場合は' + levels.split.points + '点。';
+/** 得点の土台（正打数×難易度）の説明。 */
+function formulaExplanation(level: Level) {
+  return `得点は「正しく打ったキー数×難易度${level.multiplier}倍×時間の厳しさ×速さ×正確さ」の合計。`;
 }
 
-function cleanExplanation(mode: VerseMode) {
-  if (mode === 'recall') return '上下の句ともにミスがなければ、それぞれ40%加点。';
-  return 'ノーミスならさらに基本点の40%を加点。';
+/** 制限時間が短いほど高いことを説明します。 */
+function pressureExplanation() {
+  return `時間の厳しさは制限時間${referenceSeconds}秒で等倍。短いほど高く（30秒なら2倍）、長いほど低くなります。`;
+}
+
+/** 完走ボーナスの説明。 */
+function finishExplanation() {
+  return '最後まで打ち切ると、完走ボーナスが入ります。';
 }
 
 /** 100首モードの時間延長ルール。 */
@@ -53,7 +65,7 @@ function extensionExplanation(mode: VerseMode, level: Level, bothHalves: boolean
   const speed = `速く打つほど延長され、${level.kpmPerBonusSecond}正打/分ごとに＋1秒（最大＋${maxSpeedSeconds}秒）。`;
   const clean = bothHalves ? `上下ともノーミスならさらに＋${cleanBonus}秒。` : '';
   const streak = `連続ノーミスは2枚目から＋1秒ずつ（最大＋${maxStreakBonus}秒）。`;
-  const ceiling = `延長は残り${timeBonusCeiling}秒まで。超過1秒につき${pointsPerExcessSecond}点。`;
+  const ceiling = `延長は残り${timeBonusCeiling}秒まで（超過分は延長されません）。`;
 
   return [rule, speed, clean, streak, ceiling].filter(Boolean).join(' ');
 }

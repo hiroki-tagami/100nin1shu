@@ -3,39 +3,53 @@
 // 点数や秒数などの数値をここに集めています。ゲームの仕組み（ロジック）と
 // 設定（数値）を分けておくと、ルールを変えたいときにこのファイルだけを見れば済みます。
 
-/** 難易度（出題する句の範囲）。点数や説明文もここで決まります。 */
+/**
+ * 難易度（出題する句の範囲）ごとの倍率。
+ *
+ * 点数の土台は「正しく打ったキーの数」です（札の長さがそのまま難しさになるため）。
+ * そこへ、句の見え方の難しさを multiplier として掛けます。
+ * 同じ1打でも、暗唱のように思い出す手間があるほど高くなります。
+ *
+ *   上の句・下の句 … 1.0（ガイドどおりに打つだけ）
+ *   一首表示       … 1.2（句の切れ目で一度止まる）
+ *   分割           … 1.4（上の句を打つと本文が切り替わる）
+ *   暗唱           … 1.6（下の句の本文が消える。ヒントを見た札は下の句だけ 1.4）
+ */
 export const levels = {
   upper: {
     label: '初級・上の句のみ',
-    points: 100,
+    multiplier: 1,
     kpmPerBonusSecond: 60,
     help: '上の句をガイドに沿って打とう。',
   },
   lower: {
     label: '初級・下の句のみ',
-    points: 100,
+    multiplier: 1,
     kpmPerBonusSecond: 60,
     help: '下の句をガイドに沿って打とう。',
   },
   full: {
     label: '中級・一首表示',
-    points: 220,
+    multiplier: 1.2,
     kpmPerBonusSecond: 80,
     help: '上下の句を一緒に見ながら、上の句から続けて打とう。',
   },
   split: {
     label: '上級・分割（上→下）',
-    points: 280,
+    multiplier: 1.4,
     kpmPerBonusSecond: 100,
     help: '上の句を打つと、札が下の句に切り替わります。',
   },
   recall: {
     label: '超級・下の句を暗唱',
-    points: 360,
+    multiplier: 1.6,
     kpmPerBonusSecond: 120,
     help: '上の句を打つと札の本文が消えます。下の句を思い出せないときはEnterで読みとローマ字を確認できます。',
   },
 };
+
+/** 暗唱モードでヒントを見たときの、下の句の倍率（分割モードと同じ扱い）。 */
+export const recallHintedMultiplier: number = levels.split.multiplier;
 
 /** 難易度のキー（'upper' など）。levels から自動で作られます。 */
 export type VerseMode = keyof typeof levels;
@@ -118,25 +132,16 @@ export const karutaMistakeHoldMs = 620;
 export const karutaOpeningPoem =
   'なにわづに さくやこのはな ふゆごもり いまをはるべと さくやこのはな';
 
-/** 競技かるたモードで、1枚取るごとに入る基本点。 */
-export const karutaPointsPerCard = 100;
-
 /**
- * 札の見た目ごとの、点数の倍率。
+ * 札の見た目ごとの、難易度の倍率。
  *
  * 文字が読める「テキスト＋札」より、絵だけを頼りに探す「札のみ」のほうが
- * 難しいため、高い倍率にしています。同じ速さ・正確さなら、
- * 札のみのほうが1.5倍の点になります。
+ * 難しいため、高い倍率にしています。ほかの競技の難易度（1.0〜1.6）と
+ * 同じ枠で使うので、同じ速さ・正確さなら札のみのほうが1.5倍の点になります。
  */
 export function karutaDisplayScoreRate(display: KarutaDisplayMode) {
   return display === 'fuda' ? 1.5 : 1;
 }
-
-/**
- * 競技かるたモードの残り時間ボーナス。
- * 早く取り切るほど高得点になるよう、残り1秒あたりの点数を決めています。
- */
-export const karutaPointsPerSecond = 10;
 
 /**
  * 盤面の札を描く方式。
@@ -212,8 +217,71 @@ export const recallLowerBonus = { unaided: 10, hinted: 2 };
 /** 時間延長で増やせる上限（残り秒数）。 */
 export const timeBonusCeiling = 60;
 
-/** 時間延長の上限を超えた1秒あたりの点数。 */
-export const pointsPerExcessSecond = 10;
+
+// --- スコア計算のルール ---------------------------------------------------
+
+/*
+ * 得点の考え方。
+ *
+ *   得点 = Σ（その札の正打数 × 1打の基本点 × 難易度 × 時間の厳しさ × 速さ × 正確さ）
+ *          ＋ 完走ボーナス
+ *
+ * 「正打数」を土台にしているので、長い句・多い枚数を打つほど自然に高くなります。
+ * そのうえで、次の倍率で競技どうしの有利・不利をそろえています。
+ *
+ *   ・時間の厳しさ … 制限時間が短いほど高い。時間が長いほど低い
+ *   ・速さ         … 速く打つほど高い。枚数が少なくても速ければ多い枚数を追い越せる
+ *   ・正確さ       … ミスが多いほど低い
+ *
+ * すべての競技・難易度で同じ式を使うため、設定を変えても矛盾しません。
+ */
+
+/** 1打の基本点。正しく打ったキー1つぶんの価値です。 */
+export const pointsPerKey = 1;
+
+/**
+ * 時間の厳しさを測る基準の秒数。
+ * 制限時間がこの秒数のとき倍率は1.0になり、短いほど高く・長いほど低くなります。
+ */
+export const referenceSeconds = 60;
+
+/**
+ * 時間の厳しさ倍率の下限・上限。
+ *
+ * 600秒（10分）のように長い競技で倍率が0に近づくと、打った量が得点に残りません。
+ * 30秒のような短い競技で跳ね上がりすぎないよう、上下を抑えます。
+ */
+export const timePressureMin = 0.25;
+export const timePressureMax = 3;
+
+/**
+ * 速さの基準（1分あたりの正打数）。
+ * この速さで倍率1.0、その半分で0.5、倍で2.0になります。
+ */
+export const referenceKpm = 150;
+
+/** 速さ倍率の下限・上限。 */
+export const speedRateMin = 0.5;
+export const speedRateMax = 2;
+
+/**
+ * ミス率による減点の強さ。
+ * ミス率50%で この割合（0.6）まで得点が下がります。
+ * 速く打ててもミスが多いと伸びないようにするためです。
+ */
+export const missPenaltyRate = 0.6;
+
+/**
+ * 完走ボーナス。1枚ぶんの得点に掛ける割合です。
+ * タイムアタックや100首完走のように「最後まで打ち切った」こと自体を評価します。
+ */
+export const completionBonusRate = 0.5;
+
+/**
+ * 1枚あたりの標準的な正打数。
+ * 完走ボーナスの「1枚ぶんの得点」を、平均的な札から見積もるために使います。
+ */
+export const averageKeysPerCard = 32;
 
 /** 上下ともノーミスで1首クリアしたときの追加延長（秒）。 */
 export const cleanBonus = 3;
@@ -223,28 +291,6 @@ export const maxSpeedSeconds = 3;
 
 /** 連続ノーミスで増やせる延長の最大秒数。 */
 export const maxStreakBonus = 3;
-
-/**
- * 速度加点の基準（1分あたりの正打数）。
- * この速さで基本点の50%が加算されます。
- */
-export const speedBonusBaseKpm = 200;
-
-/** 速度加点の上限（1分あたりの正打数）。 */
-export const speedBonusCapKpm = 400;
-
-/** 速度加点の最大割合（基本点の100%）。 */
-export const speedBonusMaxRate = 1;
-
-/** ノーミスでクリアしたときの加点割合（基本点の40%）。 */
-export const cleanBonusRate = 2 / 5;
-
-/**
- * ミス率による減点の強さ。
- * ミス率50%で この割合（0.7）まで得点が下がります。
- * 速く打ててもミスが多いと伸びないようにするためです。
- */
-export const missPenaltyRate = 0.7;
 
 /** 公開する名前の最大文字数。 */
 export const nameMaxLength = 12;

@@ -567,6 +567,9 @@ export function App() {
                   onSubmitName={() => setRevision(value => value + 1)}
                   onResend={submission.resend}
                   onRestart={prepareRound}
+                  breakdown={karuta ? karutaRound.breakdown : round.breakdown}
+                  roundSeconds={karuta ? karutaSeconds : setup.roundSeconds}
+                  deckSize={karuta ? karutaCards : setup.deckSize}
                 />
               )}
 
@@ -635,7 +638,7 @@ export function App() {
                     ? `制限時間は${karutaSeconds}秒。打ち切るまで正誤は分かりません。ミスしたら Backspace で入力を取り消して打ち直せます。`
                     : setup.endless
                       ? '採点なしで100首を練習できます。途中でやめるときはEsc。'
-                      : scoringHelpText({ mode, level, extendTime: setup.extendTime, bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower' })}
+                      : scoringHelpText({ mode, level, extendTime: setup.extendTime, bothHalves: setup.mode !== 'upper' && setup.mode !== 'lower', roundSeconds: setup.roundSeconds })}
                 </p>
                 {!setup.endless && !karuta && <p className="setup-note">成績は「名無し」で総合ランキングに自動登録されます。</p>}
               </div>
@@ -680,8 +683,6 @@ function MilestoneBadge({ milestone }: {
       {milestone.seconds > 0 && <b>＋{milestone.seconds}秒</b>}
       {/* 内訳は小さめの文字で添えます */}
       {milestone.speedSeconds > 0 && <small>うち速度 ＋{milestone.speedSeconds}秒</small>}
-      {milestone.convertedPoints > 0 && <small>うち時間超過分 ＋{milestone.convertedPoints}点</small>}
-      {milestone.speedPoints > 0 && <small>うち速度 ＋{milestone.speedPoints}点</small>}
     </span>
   );
 }

@@ -36,9 +36,7 @@ export type Milestone = {
   title: string;
   seconds: number;
   points: number;
-  speedPoints: number;
   speedSeconds: number;
-  convertedPoints: number;
   id: number;
 };
 

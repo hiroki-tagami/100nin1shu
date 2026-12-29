@@ -1,10 +1,11 @@
 // 結果画面のパネルです。
 //
-// 枚数・スコア・タイピング成績・名前の変更・再挑戦をまとめて表示します。
+// スコアを主役にし、その下に「どうやってこの点になったか」を並べます。
+// 枚数や速度は、点数の根拠として読める順番にしています。
 
 import { defaultName, nameMaxLength } from '../game-rules';
 import { raceTime } from '../format';
-import type { TypingMetrics } from '../scoring';
+import type { TypingMetrics, ScoreBreakdown } from '../scoring';
 
 /** 画面に出す値（App.tsx から受け取ります）。 */
 type Props = {
@@ -52,6 +53,12 @@ type Props = {
   onResend: () => void;
   /** 「再挑戦」が押されたとき。 */
   onRestart: () => void;
+  /** 点数の内訳（どうやってこの点になったか）。 */
+  breakdown: ScoreBreakdown;
+  /** 使った制限時間（秒）。 */
+  roundSeconds: number;
+  /** 山札の枚数。時間の厳しさの説明に使います。 */
+  deckSize: number;
 };
 
 /** 結果の要約文（モードによって変わります）。 */
@@ -64,8 +71,88 @@ function summaryText(props: Props) {
   if (props.timeAttack) return props.cardTarget + '枚完走　' + raceTime(props.elapsedSeconds);
   if (props.fixedTime) return props.fixedSeconds + '秒で' + props.done + '枚クリア';
   if (props.done === props.totalCards) return `全首クリア！ ${props.elapsedSeconds.toFixed(3)}秒で完走`;
-  if (props.endless) return '';
-  return props.score.toLocaleString() + ' 点';
+  if (props.endless) return '採点なしの練習';
+  return '';
+}
+
+/** 倍率を「×1.36」の形にします。 */
+function rate(value: number) {
+  return '×' + value.toFixed(2);
+}
+
+/**
+ * 点数の根拠。
+ *
+ * 「正打数 × 難易度 × 時間の厳しさ × 速さ × 正確さ ＋ 完走ボーナス」の
+ * どの倍率がいくつだったかを、そのまま並べます。
+ */
+function ScoreFormula({ breakdown, deckSize }: {
+  breakdown: ScoreBreakdown;
+  deckSize: number;
+}) {
+  /** 札ごとの正打数の合計。式の先頭に出す「打った量」です。 */
+  const totalKeys = breakdown.cards.reduce((sum, card) => sum + card.keys, 0);
+  /** 1枚あたりに使える秒数（競技かるたはここで厳しさを測ります）。 */
+  const perCardSeconds = breakdown.roundSeconds;
+
+  return (
+    <section className="score-formula" aria-labelledby="score-formula-title">
+      <h3 id="score-formula-title">この点数の根拠</h3>
+
+      {/* 1本の式として見せる部分。掛け算の記号は <i> で挟み、値だけを並べます */}
+      <p className="score-equation" aria-label="点数の計算式">
+        <span>{totalKeys.toLocaleString()}<small>打</small></span>
+        <i>×</i>
+        <span>{breakdown.difficulty.toFixed(2)}<small>難易度</small></span>
+        <i>×</i>
+        <span>{breakdown.pressure.toFixed(2)}<small>時間</small></span>
+        <i>×</i>
+        <span>{breakdown.speed.toFixed(2)}<small>速さ</small></span>
+        <i>×</i>
+        <span>{breakdown.accuracy.toFixed(2)}<small>正確さ</small></span>
+        {breakdown.completionBonus > 0 && (
+          <>
+            <i>＋</i>
+            <span>{breakdown.completionBonus.toLocaleString()}<small>完走</small></span>
+          </>
+        )}
+      </p>
+
+      {/* 各倍率の理由 */}
+      <dl className="score-reasons">
+        <div>
+          <dt>難易度</dt>
+          <dd>{rate(breakdown.difficulty)}<small>句の見え方の難しさ</small></dd>
+        </div>
+        <div>
+          <dt>時間の厳しさ</dt>
+          <dd>{rate(breakdown.pressure)}
+            <small>1枚あたり {perCardSeconds.toFixed(1)} 秒（短いほど高い）</small></dd>
+        </div>
+        <div>
+          <dt>速さ</dt>
+          <dd>{rate(breakdown.speed)}<small>打つ速さ（速いほど高い）</small></dd>
+        </div>
+        <div>
+          <dt>正確さ</dt>
+          <dd>{rate(breakdown.accuracy)}<small>ミスが少ないほど高い</small></dd>
+        </div>
+        <div>
+          <dt>完走ボーナス</dt>
+          <dd>{breakdown.completionBonus.toLocaleString()} 点
+            <small>{breakdown.completionBonus > 0 ? '最後まで打ち切った加点' : '完走していないため0'}</small></dd>
+        </div>
+      </dl>
+
+      {/* 枚数との関係。同じ点でも、枚数と速さの組み合わせは変わります */}
+      <p className="score-note">
+        1枚あたりの平均は {breakdown.cards.length
+          ? Math.round(breakdown.cards.reduce((sum, card) => sum + card.points, 0) / breakdown.cards.length)
+          : 0} 点（{deckSize}枚のうち{breakdown.cards.length}枚）。
+        少ない枚数でも速く正確なら、多い枚数の点数を上回ります。
+      </p>
+    </section>
+  );
 }
 
 /** 暗唱モードの内訳（ヒントなし／ヒントあり）。 */
@@ -103,7 +190,7 @@ function NameForm({ name, submittedName, onChange, onSubmit }: {
       </label>
       {/* 入力中の名前が、いま登録されている名前と同じときは押せないようにします */}
       <button disabled={resolved === submittedName} onClick={onSubmit}>名前を反映</button>
-      {/* ランキングに載っている名前をそのまま見せて、反映されたかを確かめられるようにします */}
+      {/* ランキングに載っている名前をそのまま見せて、反映されたかを確かめられます */}
       <small className="save-current">
         {submittedName ? `ランキングの表示：${submittedName}` : 'まだ名前が反映されていません'}
       </small>
@@ -117,18 +204,30 @@ export function ResultPanel(props: Props) {
 
   return (
     <div className="result-panel">
-      {/* 大きな枚数と、競技に応じた一言 */}
-      <div className="result-kicker">{props.mode === 'karuta' ? '獲得した札' : '本日の詠み上げ'}</div>
-      <strong className="result-number">{props.done}<small>枚</small></strong>
-      <p>{summaryText(props)}</p>
+      {/* 主役はスコア。大きな数字で出します */}
+      <div className="result-kicker">SCORE</div>
+      <strong className="result-score">
+        {props.endless ? '—' : props.score.toLocaleString()}
+        <small>点</small>
+      </strong>
+      <p className="result-summary">{summaryText(props)}</p>
+
+      {/* 練習（採点なし）では、根拠の代わりにその旨を出します */}
+      {props.endless
+        ? <p className="score-note">採点なしの練習のため、点数はつきません。</p>
+        : <ScoreFormula breakdown={props.breakdown} deckSize={props.deckSize} />}
 
       {/* 暗唱モードだけ、ヒントの使用状況を出します */}
       {props.mode === 'recall' && (
         <RecallSummary done={props.done} hinted={props.hintedCompletions} />
       )}
 
-      {/* タイピング成績。dt が見出し、dd が値です */}
+      {/* タイピング成績。点数の根拠になる数字をまとめます */}
       <dl className="typing-stats" aria-label="タイピング成績">
+        <div>
+          <dt>クリア枚数</dt>
+          <dd>{props.done}<small> 枚</small></dd>
+        </div>
         <div>
           <dt>最高タイプ速度</dt>
           <dd>{Math.round(props.peakKpm)} 正打/分
