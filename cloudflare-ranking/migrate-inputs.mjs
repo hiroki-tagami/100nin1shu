@@ -20,7 +20,10 @@ if (!endpoint || !token) {
   process.exit(1);
 }
 
-const url = new URL('/api/rankings', endpoint);
+// Worker の URL でも、API の URL でも動くようにします。
+const url = endpoint.endsWith('/api/rankings')
+  ? new URL(endpoint)
+  : new URL('/api/rankings', endpoint);
 url.search = new URLSearchParams({ view: 'migrate', token }).toString();
 
 const response = await fetch(url, { headers: { 'Cache-Control': 'no-store' } });
