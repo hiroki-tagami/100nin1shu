@@ -21,6 +21,7 @@ import {
   pointsPerKey,
   referenceKpm,
   referenceSeconds,
+  speedRateLinearKpm,
   speedRateMax,
   speedRateMin,
   speedWindowMs,
@@ -79,12 +80,25 @@ export function timePressure(seconds: number) {
 
 /**
  * 速さを倍率にします。
- * 基準（150正打/分）で1.0、75で0.5、300以上で上限の2.0です。
+ *
+ *   ・150正打/分まで … 基準に比例（75で0.5、150で1.0、300で2.0）
+ *   ・300を超えた分  … 2 + log₂(kpm ÷ 300) でゆるやかに増加
+ *   ・600以上        … 上限の3.0
+ *
+ * 300までを比例のまま残しているのは、ふつうの速さの記録どうしの比較を
+ * 変えないためです。300を超えると倍率を対数にしているのは、速度の差が
+ * そのまま倍率の差になると、速い人どうしの差だけが極端に開くからです。
+ * 上限を置いているのは、1枚あたりの速さが数千正打/分になる競技
+ * （枚数指定タイムアタックなど）で倍率が壊れないようにするためです。
  */
 export function speedRate(kpm: number) {
   if (!(kpm > 0)) return speedRateMin;
-  const rate = kpm / referenceKpm;
-  return Math.min(speedRateMax, Math.max(speedRateMin, rate));
+  if (kpm <= speedRateLinearKpm) {
+    const rate = kpm / referenceKpm;
+    return Math.min(speedRateMax, Math.max(speedRateMin, rate));
+  }
+  const curved = 2 + Math.log2(kpm / speedRateLinearKpm);
+  return Math.min(speedRateMax, curved);
 }
 
 /**

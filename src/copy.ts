@@ -12,6 +12,8 @@ import {
   recallLowerBonus,
   referenceKpm,
   referenceSeconds,
+  speedRateLinearKpm,
+  speedRateMax,
   timeBonusCeiling,
 } from './game-rules';
 import type { VerseMode } from './game-rules';
@@ -36,7 +38,7 @@ export function scoringHelpText(options: {
   return [
     formulaExplanation(level),
     pressureExplanation(),
-    `速さは${referenceKpm}正打/分で等倍、速いほど最大2倍。ミスが多いほど減点。`,
+    `速さは${referenceKpm}正打/分で等倍、${speedRateLinearKpm}正打/分で2倍。そこから先はゆるやかに伸びて最大${speedRateMax}倍。ミスが多いほど減点。`,
     finishExplanation(),
     extendTime ? extensionExplanation(mode, level, bothHalves) : '',
   ].filter(Boolean);

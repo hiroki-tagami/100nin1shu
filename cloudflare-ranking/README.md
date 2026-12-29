@@ -9,9 +9,14 @@ Cloudflare Workers の Durable Object（SQLite）に記録を保存します。
 | --- | --- | --- |
 | GET | `/api/rankings?view=global` | 総合ランキング（スコア順）を返します |
 | GET | `/api/rankings?competition=...&mode=...&limit=...` | 条件ごとの上位10件を返します（競技かるたは `mode` を無視します） |
+| GET | `/api/rankings?view=speed&metric=average` | 速度ランキング（平均速度順）を返します |
+| GET | `/api/rankings?view=speed&metric=peak` | 速度ランキング（最高速度順）を返します |
 | POST | `/api/rankings` | プレイ結果を1件登録します |
 
 `view=global` には、絞り込み用に `competition` / `mode` / `limit` を組み合わせて指定できます。
+
+`view=speed` は競技・難易度をまたいで速さだけで並べます（`metric` は `average` か `peak`）。
+1〜2枚だけ打った記録は、たまたま速い瞬間が出やすいため対象外です（5枚以上のみ）。
 
 ## 構成
 

@@ -14,7 +14,8 @@ import { wholeNumberUpTo } from '../format';
 import { FilterChips, SettingFilter, competitionOptions, modeOptions } from './RankingFilters';
 import { RankingTable } from './RankingTable';
 import { SharedRanking } from './SharedRanking';
-import type { RankingFilters } from '../types';
+import { LocalSpeedRanking, SpeedRanking } from './SpeedRanking';
+import type { RankingFilters, SpeedMetric } from '../types';
 
 /** 画面の見出し（どちらのランキングか）。 */
 function Heading({ title }: { title: string }) {
@@ -59,6 +60,13 @@ function SharedRankingView({ onToggleArchive }: {
 }) {
   /** 絞り込み条件。初期状態は「すべて」です。 */
   const [filters, setFilters] = useState<RankingFilters>({ competition: '', mode: '', limit: null });
+  /**
+   * 速さだけで並べた「速度ランキング」を出すか。
+   * 速度は競技・難易度をまたいで比べられるので、切り替えると絞り込みは使いません。
+   */
+  const [speed, setSpeed] = useState(false);
+  /** 速度ランキングの並べ方（平均 or 最高）。 */
+  const [metric, setMetric] = useState<SpeedMetric>('average');
 
   // 競技かるたを選んだら難易度の絞り込みを消すので、条件からも外します。
   const activeFilters: RankingFilters = filters.competition === 'karuta'
@@ -89,20 +97,40 @@ function SharedRankingView({ onToggleArchive }: {
 
   return (
     <article id="ranking" className="ranking-card">
-      <Heading title={rankingTitle(filters.competition as Competition | '')} />
+      <Heading title={speed ? '速度ランキング' : rankingTitle(filters.competition as Competition | '')} />
       <div className="rank-filters global-filters">
         <ArchiveToggle archive={false} onChange={onToggleArchive} />
-        <FilterChips label="競技" options={competitionOptions()} value={filters.competition} onChange={selectCompetition} />
-        {/* 競技かるたは難易度を持たないので、絞り込みを出しません */}
-        {filters.competition !== 'karuta' && (
-          <FilterChips label="難易度" options={modeOptions()} value={filters.mode}
-                       onChange={value => setFilters(previous => ({ ...previous, mode: value }))} />
+        {/* スコア順と速度順の切り替え。速度は競技・難易度をまたいで比べます */}
+        <label className="view-toggle">並べ方
+          <select value={speed ? 'speed' : 'score'} onChange={e => setSpeed(e.target.value === 'speed')}>
+            <option value="score">スコア順</option>
+            <option value="speed">速度順</option>
+          </select>
+        </label>
+        {/*
+          速度ランキングでは絞り込みを出しません。
+          競技・難易度をまたいで「1分に何打できたか」を比べる表だからです。
+        */}
+        {!speed && (
+          <>
+            <FilterChips label="競技" options={competitionOptions()} value={filters.competition} onChange={selectCompetition} />
+            {/* 競技かるたは難易度を持たないので、絞り込みを出しません */}
+            {filters.competition !== 'karuta' && (
+              <FilterChips label="難易度" options={modeOptions()} value={filters.mode}
+                           onChange={value => setFilters(previous => ({ ...previous, mode: value }))} />
+            )}
+            <SettingFilter competition={filters.competition as Competition | ''} value={filters.limit}
+                           onChange={value => setFilters(previous => ({ ...previous, limit: value }))} />
+          </>
         )}
-        <SettingFilter competition={filters.competition as Competition | ''} value={filters.limit}
-                       onChange={value => setFilters(previous => ({ ...previous, limit: value }))} />
       </div>
-      <SharedRanking filters={activeFilters} />
-      <div className="ranking-foot"><span>みんなの記録</span><span>TOP {rankingTopCount}</span></div>
+      {speed
+        ? <SpeedRanking metric={metric} onMetric={setMetric} />
+        : <SharedRanking filters={activeFilters} />}
+      <div className="ranking-foot">
+        <span>{speed ? '速度ランキング（5枚以上の記録）' : 'みんなの記録'}</span>
+        <span>TOP {rankingTopCount}</span>
+      </div>
     </article>
   );
 }
@@ -155,6 +183,10 @@ function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, in
   const [mode, setMode] = useState<VerseMode>(initialMode);
   /** 選ばれている枚数・秒数。 */
   const [limit, setLimit] = useState(initialCards);
+  /** 速さだけで並べた「速度ランキング」を出すか。 */
+  const [speed, setSpeed] = useState(false);
+  /** 速度ランキングの並べ方（平均 or 最高）。 */
+  const [metric, setMetric] = useState<SpeedMetric>('average');
 
   const isClassic = competition === 'hundred';
   /** 競技かるたは難易度を持たないので、難易度の選択を出しません。 */
@@ -178,9 +210,18 @@ function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, in
 
   return (
     <article id="ranking" className="ranking-card">
-      <Heading title={rankingTitle(competition)} />
+      <Heading title={speed ? '速度ランキング' : rankingTitle(competition)} />
       <div className="rank-filters">
         <ArchiveToggle archive onChange={onToggleArchive} />
+        {/* スコア順と速度順の切り替え。速度は競技・難易度をまたいで比べます */}
+        <label className="view-toggle">並べ方
+          <select value={speed ? 'speed' : 'score'} onChange={e => setSpeed(e.target.value === 'speed')}>
+            <option value="score">スコア順</option>
+            <option value="speed">速度順</option>
+          </select>
+        </label>
+        {/* 速度ランキングでは、条件ごとに分けず1つの表にまとめるので絞り込みを出しません */}
+        {!speed && <>
         <FilterChips label="競技" options={competitionOptions()} value={competition}
                      onChange={value => {
                        const next = (value || initialCompetition) as Competition;
@@ -204,9 +245,15 @@ function LocalRankingView({ onToggleArchive, initialCompetition, initialMode, in
             </select>
           </label>
         )}
+        </>}
       </div>
-      <RankingTable rows={rows} />
-      <div className="ranking-foot"><span>この端末の記録</span><span>TOP {resultTopCount}</span></div>
+      {speed
+        ? <LocalSpeedRanking metric={metric} onMetric={setMetric} />
+        : <RankingTable rows={rows} />}
+      <div className="ranking-foot">
+        <span>{speed ? '速度ランキング（5枚以上の記録）' : 'この端末の記録'}</span>
+        <span>TOP {resultTopCount}</span>
+      </div>
     </article>
   );
 }

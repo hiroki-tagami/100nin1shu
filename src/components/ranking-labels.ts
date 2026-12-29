@@ -2,7 +2,7 @@
 
 import { competitionMeta, modeMeta } from '../game-rules';
 import type { Competition, VerseMode } from '../game-rules';
-import type { RecordRow } from '../types';
+import type { RecordRow, SpeedMetric } from '../types';
 
 /** 競技と難易度の情報を取り出します。知らない値なら null です。 */
 function lookUp(row: RecordRow) {
@@ -43,9 +43,18 @@ export function formatMissRate(row: RecordRow) {
   return (mistakes * 100 / attempts).toFixed(1) + '%';
 }
 
-/** 記録の速度表示。平均がなければ最高、どちらもなければ「—」。 */
-export function formatSpeed(row: RecordRow) {
-  const speed = row.averageKpm ?? row.peakKpm;
+/**
+ * 記録の速度表示。
+ *
+ * metric は 'average'（1プレイの平均）か 'peak'（直近5秒の最高）です。
+ * 速度ランキングでは並べ替えに使ったほうの値を出さないと、
+ * 「なぜこの順位なのか」が分からなくなるため、切り替えられるようにしています。
+ * 古い記録には平均がないことがあるので、そのときは最高で代用します。
+ */
+export function formatSpeed(row: RecordRow, metric: SpeedMetric = 'average') {
+  const speed = metric === 'peak'
+    ? row.peakKpm ?? row.averageKpm
+    : row.averageKpm ?? row.peakKpm;
   if (speed == null) return '—';
   return String(speed);
 }

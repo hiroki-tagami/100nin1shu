@@ -186,6 +186,35 @@
     background:#f6eed9; color:#29382c; padding:8px; font:500 14px/1.4 sans-serif; }
   .rank-filters :focus-visible { outline:3px solid #edc67c; outline-offset:2px; }
   .archive-toggle { min-width:140px; }
+  .view-toggle { min-width:120px; }
+
+  /* --- 速度ランキング -------------------------------------------------- */
+  /*
+   * 「平均速度」と「最高速度」の切り替え。
+   * 押されている側を金の帯にして、いまどちらで並んでいるかを分かるようにします。
+   */
+  .speed-switch { display:inline-flex; gap:0; flex-wrap:wrap; margin:0 0 10px; }
+  .speed-switch button { cursor:pointer; padding:7px 14px; border:1px solid #637e70;
+    background:#20302d; color:#c9d0c5; font:600 13px/1.4 'Zen Kaku Gothic New',sans-serif;
+    letter-spacing:.04em; }
+  /* 2つのボタンを1つの帯に見えるよう、重なり側の枠線を消します */
+  .speed-switch button + button { margin-left:-1px; }
+  .speed-switch button:first-child { border-radius:4px 0 0 4px; }
+  .speed-switch button:last-child { border-radius:0 4px 4px 0; }
+  .speed-switch button[aria-pressed=true] { background:linear-gradient(180deg,#d9bb7d,#c8a86b);
+    border-color:#b9975a; color:#1b241f; }
+  .speed-switch button:focus-visible { outline:3px solid #ffdc88; outline-offset:2px; z-index:1; }
+  /*
+   * 速度ランキングでは、順位を決めた値（平均 or 最高）をスコアの位置に出します。
+   * 単位が小さいぶん、数字だけを大きく見せます。
+   */
+  .rank-table .rank-row .rank-speed-main { color:#ffe0a0; font:700 16px 'DM Mono',monospace;
+    font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .rank-table .rank-row .rank-speed-main small { color:#9aa79f; font:500 10px sans-serif; }
+  .rank-table .rank-row .rank-score { color:#b6c2b8; white-space:nowrap; }
+  .rank-table .rank-row .rank-score small { color:#8b9c92; font-size:10px; }
+  /* 結果画面の速度ランキングは横幅いっぱいに出します（ランキング画面ではカードの中） */
+  .result-speed { text-align:left; margin-top:2px; }
   .filter-chips { border:0; margin:0; padding:0; min-width:0; }
   .filter-chips legend { color:#ebd9b3; font:600 13px/1.5 serif; margin-bottom:6px; }
   .chip-row { display:flex; flex-wrap:wrap; gap:6px; }

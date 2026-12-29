@@ -8,7 +8,7 @@
 
 import { STORAGE_KEYS, competitionMeta, rankingEndpoint, rankingTimeoutMs, rankingTopCount } from './game-rules';
 import type { Competition, VerseMode } from './game-rules';
-import type { RankingFilters, RecordRow } from './types';
+import type { RankingFilters, RecordRow, SpeedMetric } from './types';
 
 // --- みんなの記録（サーバー） ---------------------------------------------
 
@@ -63,6 +63,18 @@ function globalQuery(filters: RankingFilters) {
 export function fetchGlobalRanking(filters: RankingFilters) {
   const url = rankingUrl();
   url.search = globalQuery(filters);
+  return requestRanking(url);
+}
+
+/**
+ * 速度ランキング（速さだけで並べた表）を取得します。
+ *
+ * metric は 'average'（1プレイの平均速度）か 'peak'（直近5秒の最高速度）です。
+ * 競技・難易度をまたいで並ぶので、絞り込みの条件は付けません。
+ */
+export function fetchSpeedRanking(metric: SpeedMetric) {
+  const url = rankingUrl();
+  url.search = new URLSearchParams({ view: 'speed', metric }).toString();
   return requestRanking(url);
 }
 
@@ -155,4 +167,30 @@ export function addLocalRanking(key: string, row: RecordRow) {
   } catch {
     // 保存が制限されている環境では何もしません（サーバーの記録は残ります）。
   }
+}
+
+/**
+ * この端末の記録を、条件をまたいで1つの一覧にまとめます。
+ *
+ * 速度ランキングは「1分に何打できたか」を競技・難易度をまたいで比べる表なので、
+ * 条件ごとに分かれた保存先をすべて読みます。同じ記録が複数のキーに入っている
+ * ことはありませんが、ID が同じものは1件にまとめます。
+ */
+export function readAllLocalRankings(): RecordRow[] {
+  /** 集めた記録。 */
+  const found = new Map<string, RecordRow>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(STORAGE_KEYS.legacyRanking)) continue;
+      for (const row of readLocalRankings(key)) {
+        // ID がなければ日時と名前で代用します（同じ記録を二重に数えないため）。
+        const id = row.id ?? `${row.date}-${row.name}-${row.completed}`;
+        if (!found.has(id)) found.set(id, row);
+      }
+    }
+  } catch {
+    // 保存が制限されている環境では空の一覧を返します。
+  }
+  return [...found.values()];
 }

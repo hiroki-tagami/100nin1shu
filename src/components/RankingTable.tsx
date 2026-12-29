@@ -7,7 +7,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { formatAchievedAt } from '../format';
 import { formatMissRate, formatModeLabel, formatSpeed } from './ranking-labels';
-import type { RecordRow } from '../types';
+import type { RecordRow, SpeedMetric } from '../types';
 
 /** これを過ぎた「新しい記録」には NEW を付けます（24時間）。 */
 const newForMs = 24 * 60 * 60 * 1000;
@@ -18,6 +18,12 @@ type Props = {
   rows: RecordRow[];
   /** 今回のプレイのID。この行を強調します。 */
   currentId?: string;
+  /**
+   * 速度ランキングとして表示するか。
+   * 指定すると、順位を決めている値をスコアの位置に出し、
+   * スコアは速度の位置へ小さく回します（並び順の理由が分かるようにするため）。
+   */
+  speedMetric?: SpeedMetric;
 };
 
 /** 1〜3位のメダル。順位が分かるよう、読み上げ用のラベルも付けます。 */
@@ -37,13 +43,15 @@ function Medal({ place }: { place: 1 | 2 | 3 }) {
  * 表の1行ぶんの表示。
  * 順位・名前・スコア・完走枚数・プレイモード・速度・ミス率・達成日時の順に並びます。
  */
-function RankingRow({ row, index, current }: {
+function RankingRow({ row, index, current, speedMetric }: {
   /** この行の記録。 */
   row: RecordRow;
   /** 0から始まる行番号。順位は+1して表示します。 */
   index: number;
   /** 今回のプレイの行か。 */
   current: boolean;
+  /** 速度ランキングとして表示するなら、その並べ方。 */
+  speedMetric?: SpeedMetric;
 }) {
   /** 順位（1位なら1）。 */
   const place = index + 1;
@@ -75,15 +83,25 @@ function RankingRow({ row, index, current }: {
         {isNew && <small className="rank-new">NEW</small>}
       </strong>
 
-      <b>{row.score.toLocaleString()}<small> pt</small></b>
+      {speedMetric
+        // 速度ランキングでは順位を決めた値（平均 or 最高）を主役にします
+        ? <b className="rank-speed-main">
+            {formatSpeed(row, speedMetric)}<small> 打/分</small>
+          </b>
+        : <b>{row.score.toLocaleString()}<small> pt</small></b>}
 
       {/* 完走した枚数。固定時間チャレンジでは「何枚打てたか」が成績そのものです */}
       <span className="rank-detail rank-cards">{row.completed}<small> 枚</small></span>
 
       <span className="rank-mode">{formatModeLabel(row)}</span>
-      <span className="rank-detail rank-speed" data-label="速度">
-        {formatSpeed(row)} <small>打/分</small>
-      </span>
+      {speedMetric
+        // 速度ランキングではスコアを小さく添えます（難易度の重みが違うため参考値）
+        ? <span className="rank-detail rank-score" data-label="スコア">
+            {row.score.toLocaleString()} <small>pt</small>
+          </span>
+        : <span className="rank-detail rank-speed" data-label="速度">
+            {formatSpeed(row)} <small>打/分</small>
+          </span>}
       {/* ミス率は「正打＋ミス」から計算します（古い記録は「—」） */}
       <span className="rank-detail rank-miss" data-label="ミス率">{formatMissRate(row)}</span>
       {/* 達成日時。並び順がスコア順なので、いつ達成したものかを確かめられます */}
@@ -92,18 +110,18 @@ function RankingRow({ row, index, current }: {
   );
 }
 
-/** 記録がないときの表示。 */
-function EmptyRanking() {
+/** 記録がないときの表示。速度ランキングでは、条件ではなく枚数の条件を伝えます。 */
+function EmptyRanking({ speed }: { speed: boolean }) {
   return (
     <div className="empty-rank">
       <span>◇</span>
-      <p>この条件の記録はまだありません。</p>
+      <p>{speed ? '5枚以上打った記録はまだありません。' : 'この条件の記録はまだありません。'}</p>
     </div>
   );
 }
 
 /** ランキングの表全体。 */
-export function RankingTable({ rows, currentId }: Props) {
+export function RankingTable({ rows, currentId, speedMetric }: Props) {
   /** 表全体の要素。自分の行までスクロールするのに使います。 */
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -121,16 +139,26 @@ export function RankingTable({ rows, currentId }: Props) {
     <div ref={listRef} className="rank-list rank-table" aria-live={currentId ? 'off' : 'polite'}>
       {/* 表の見出し行。画面の読み上げでは各列の意味を伝えるので、ここは装飾扱いです */}
       <div className="rank-thead" aria-hidden="true">
-        <span>順位</span><span>名前</span><span>スコア</span><span>完走枚数</span>
-        <span>プレイモード</span><span>速度</span><span>ミス率</span><span>達成日時</span>
+        {speedMetric
+          ? <>
+              <span>順位</span><span>名前</span>
+              <span>{speedMetric === 'peak' ? '最高速度' : '平均速度'}</span>
+              <span>完走枚数</span><span>プレイモード</span><span>スコア</span>
+            </>
+          : <>
+              <span>順位</span><span>名前</span><span>スコア</span><span>完走枚数</span>
+              <span>プレイモード</span><span>速度</span>
+            </>}
+        <span>ミス率</span><span>達成日時</span>
       </div>
       {/* 記録があれば1行ずつ並べ、なければ「まだありません」を出します */}
       {rows.length
         ? rows.map((row, index) => (
             <RankingRow key={row.id ?? row.date + '-' + index} row={row}
-                        index={index} current={Boolean(currentId) && row.id === currentId} />
+                        index={index} current={Boolean(currentId) && row.id === currentId}
+                        speedMetric={speedMetric} />
           ))
-        : <EmptyRanking />}
+        : <EmptyRanking speed={Boolean(speedMetric)} />}
     </div>
   );
 }

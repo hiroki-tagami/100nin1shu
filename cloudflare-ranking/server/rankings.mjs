@@ -60,6 +60,8 @@ function boardWhere(group) {
 // 1つの条件（競技・難易度・枚数）で残す件数。総合ランキングの表示件数に合わせます。
 // 10件に絞ると、11位以下に落ちた記録が総合ランキングからも消えてしまっていました。
 const keepOrder = order.replace('LIMIT 10', 'LIMIT 100');
+// 速度ランキングに載せる最低枚数。1〜2枚だけの記録は、たまたま速い瞬間が出やすいため外します。
+const speedRankingMinCards = 5;
 const find = db.prepare('SELECT owner,competition,mode,setting FROM records WHERE id=?');
 // 列名を明示して INSERT する。ALTER TABLE で後から足した列は物理的に末尾へ並ぶため、
 // 位置だけに頼ると mistakes / correct と date の順番がずれてデータが壊れる。
@@ -104,6 +106,22 @@ function buildGlobal(whereParts) {
   }
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
   return { sql: `SELECT ${cols} FROM records ${where} ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 100`, params };
+}
+
+/**
+ * 速度ランキング（速さだけで並べた表）を作ります。
+ *
+ * スコアは難易度や制限時間で重みが変わりますが、速さは「1分に何打できたか」なので
+ * 競技・難易度をまたいで比べられます。
+ * 1〜2枚だけ打った記録は、たまたま速い瞬間が出やすいため対象外にします。
+ */
+function buildSpeed(metric) {
+  const column = metric === 'peak' ? 'peakKpm' : 'averageKpm';
+  return {
+    sql: `SELECT ${cols} FROM records WHERE completed >= ?
+      ORDER BY ${column} DESC, completed DESC, date ASC, id ASC LIMIT 100`,
+    params: [speedRankingMinCards],
+  };
 }
 
 function save(data) {
@@ -182,6 +200,10 @@ const server = http.createServer(async (req, res) => {
           { col: 'mode', value: competition === 'karuta' ? undefined : filter(query.get('mode'), modes) },
           { col: 'setting', value: query.has('limit') ? Number(query.get('limit')) : undefined },
         ]);
+        rows = db.prepare(sql).all(...params);
+      } else if (query.get('view') === 'speed') {
+        // 速度ランキング。metric は average（1プレイの平均）か peak（直近5秒の最高）です。
+        const { sql, params } = buildSpeed(query.get('metric') === 'peak' ? 'peak' : 'average');
         rows = db.prepare(sql).all(...params);
       } else {
         const limit = query.get('limit');

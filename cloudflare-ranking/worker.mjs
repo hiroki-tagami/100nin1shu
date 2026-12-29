@@ -30,6 +30,17 @@ const order = `ORDER BY completed DESC, CASE WHEN competition = 'target' OR
   score DESC, date ASC, id ASC LIMIT 10`;
 // 総合ランキング用：スコアのみでソート。
 const globalOrder = 'ORDER BY score DESC, completed DESC, date ASC, id ASC LIMIT 100';
+/**
+ * 速度ランキング用：速さだけを見る表。
+ *
+ * スコアは難易度や制限時間で重みが変わりますが、速さは「1分に何打できたか」なので、
+ * 競技・難易度をまたいで比べられます。
+ * ただし1〜2枚だけ打った記録は、たまたま速い瞬間が出やすいため対象外にします
+ * （speedRankingMinCards 枚以上のみ）。
+ */
+const speedOrder = (column) => `ORDER BY ${column} DESC, completed DESC, date ASC, id ASC LIMIT 100`;
+// 速度ランキングに載せる最低枚数。
+const speedRankingMinCards = 5;
 // 1つの条件（競技・難易度・枚数）で残す件数。総合ランキングの表示件数に合わせます。
 const keepPerBoard = 100;
 // 参加中の人数を数えるときの有効期間。最後の通信からこの時間を過ぎたら退室とみなす。
@@ -152,6 +163,17 @@ export class Rankings extends DurableObject {
     return this.sql.exec(`SELECT ${fields} FROM records ${where} ${globalOrder}`, ...params).toArray();
   }
   /**
+   * 速度ランキング（速さだけで並べた表）。
+   *
+   * metric は 'average'（1プレイの平均）か 'peak'（直近5秒の最高）。
+   * 1〜2枚だけの記録は、たまたま速い瞬間が出やすいので載せません。
+   */
+  speed({ metric }) {
+    const column = metric === 'peak' ? 'peakKpm' : 'averageKpm';
+    return this.sql.exec(`SELECT ${fields} FROM records WHERE completed >= ? ${speedOrder(column)}`,
+      speedRankingMinCards).toArray();
+  }
+  /**
    * 「いま遊んでいる」ことを記録し、参加中の人数を返します。
    * 一定時間（presenceTtlMs）通信がない人は退室したものとして数えません。
    */
@@ -218,6 +240,9 @@ export class Rankings extends DurableObject {
           mode: checkFilter(q.get('mode'), modes),
           limit: q.has('limit') ? Number(q.get('limit')) : undefined,
         }));
+      }
+      if (view === 'speed') {
+        return Response.json(this.speed({ metric: q.get('metric') === 'peak' ? 'peak' : 'average' }));
       }
       const raw = q.get('limit');
       return Response.json(this.top(checkBoard(q.get('competition'), q.get('mode'), raw === 'all' ? raw : Number(raw), true)));

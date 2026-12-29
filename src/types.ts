@@ -31,6 +31,12 @@ export type RankingFilters = {
   limit: number | null;
 };
 
+/**
+ * 速度ランキングの並べ方。
+ * average は1プレイの平均速度、peak は直近5秒の最高速度です。
+ */
+export type SpeedMetric = 'average' | 'peak';
+
 /** プレイ中に一瞬だけ表示する「加点」のお知らせ。 */
 export type Milestone = {
   title: string;

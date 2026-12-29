@@ -3,11 +3,13 @@
 // 上から順に、今回の順位 → スコア → 点数の内訳とランキング →
 // クリア枚数やミス率などの成績、という並びで読みます。
 
+import { useState } from 'react';
 import { defaultName, nameMaxLength } from '../game-rules';
 import { raceTime } from '../format';
 import type { TypingMetrics, ScoreBreakdown } from '../scoring';
-import type { RecordRow } from '../types';
+import type { RecordRow, SpeedMetric } from '../types';
 import { RankingTable } from './RankingTable';
+import { SpeedRanking, speedRankingMinCards } from './SpeedRanking';
 
 /** 画面に出す値（App.tsx から受け取ります）。 */
 type Props = {
@@ -192,6 +194,29 @@ function ConditionRanking({ props }: { props: Props }) {
   );
 }
 
+/**
+ * 速さだけで並べた速度ランキング。
+ *
+ * スコアは難易度や制限時間で重みが変わりますが、速さは「1分に何打できたか」なので、
+ * 競技・難易度をまたいで比べられます。今回の記録も、5枚以上打っていれば載ります。
+ */
+function SpeedSection({ props }: { props: Props }) {
+  /** 並べ方（平均 or 最高）。 */
+  const [metric, setMetric] = useState<SpeedMetric>('average');
+  return (
+    <section className="result-ranking result-speed" aria-labelledby="result-speed-title">
+      <h3 id="result-speed-title">
+        <span className="result-ranking-name">速度ランキング</span>
+        <small>TOP {props.topCount}</small>
+      </h3>
+      <p className="result-rules">
+        すべての競技・難易度をまとめた、1分あたりの正打数（{speedRankingMinCards}枚以上の記録）
+      </p>
+      <SpeedRanking metric={metric} onMetric={setMetric} currentId={props.resultId} />
+    </section>
+  );
+}
+
 /** 全条件をまとめた総合ランキング。 */
 function GlobalRanking({ props }: { props: Props }) {
   /** 今回の記録が全体の一覧に載っているか（圏外なら強調する行がありません）。 */
@@ -317,7 +342,10 @@ export function ResultPanel(props: Props) {
         </div>
       )}
 
-      {/* 5段目：クリア枚数やミス率などの成績 */}
+      {/* 5段目：速さだけを見る速度ランキング。スコアとは別の物差しで並びます */}
+      {showRanking && <SpeedSection props={props} />}
+
+      {/* 6段目：クリア枚数やミス率などの成績 */}
       <div className="result-stats">
         {props.mode === 'recall' && (
           <RecallSummary done={props.done} hinted={props.hintedCompletions} />
