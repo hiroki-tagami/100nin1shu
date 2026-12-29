@@ -95,7 +95,14 @@ function deriveInputs(row) {
     multiplier: level.multiplier,
     cardsPerMinute: level.cardsPerMinute,
     keysPerCard: cards > 0 ? keys / cards : 0,
-    roundSeconds: karuta ? karutaDefaultSeconds : Number(row.setting),
+    /*
+     * 時間の厳しさを測る秒数。
+     * 競技かるたの setting は「枚数」なので、既定の制限時間を使います。
+     * 枚数指定タイムアタックの setting も「枚数」なので、そのまま使うと
+     * 制限時間が10秒などになってしまいます（時間の厳しさが上限に張り付く）。
+     * 枚数指定は制限時間が設定に無いため、60秒として扱います。
+     */
+    roundSeconds: karuta ? karutaDefaultSeconds : (target ? 60 : Number(row.setting)),
   };
   if (hundred) { inputs.hundredMode = true; inputs.hundredSeconds = seconds; }
   if (karuta) inputs.boardCards = Number(row.setting);
@@ -287,19 +294,29 @@ export class Rankings extends DurableObject {
    * inputs がありません。ここで一度だけ逆算して埋め、並べ替え用の score も
    * 計算し直します。移行済みの記録は飛ばすので、何度呼んでも安全です。
    */
-  migrateInputs() {
+  /**
+   * 計算の入力を埋め直します。
+   *
+   * 通常は「まだ inputs が無い記録」だけを対象にします。
+   * repair を true にすると、いったん埋めた記録も保存済みの値から作り直します
+   * （移行の内容に誤りがあったときの修正用です）。
+   */
+  migrateInputs({ repair = false } = {}) {
     /*
      * 移行は一度だけです。
      * 実行したら settings 表に印を残し、2回目以降は拒否します。
+     * repair のときは印を無視して作り直します。
      */
     this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY, value TEXT NOT NULL
     )`);
-    const done = this.sql.exec("SELECT value FROM settings WHERE key='inputs-migrated'").toArray()[0];
+    const key = repair ? 'inputs-repaired' : 'inputs-migrated';
+    const done = this.sql.exec('SELECT value FROM settings WHERE key=?', key).toArray()[0];
     if (done) return { alreadyDone: true, scanned: 0, updated: 0 };
 
+    const where = repair ? '' : 'WHERE inputs IS NULL';
     const rows = this.sql.exec(
-      'SELECT id, competition, mode, setting, completed, correct, mistakes, time FROM records WHERE inputs IS NULL',
+      `SELECT id, competition, mode, setting, completed, correct, mistakes, time FROM records ${where}`,
     ).toArray();
     let updated = 0;
     for (const row of rows) {
@@ -308,8 +325,8 @@ export class Rankings extends DurableObject {
       this.sql.exec('UPDATE records SET inputs=? WHERE id=?', JSON.stringify(inputs), row.id);
       updated += 1;
     }
-    // 移行した印を残します（2回目以降はここで止まります）。
-    this.sql.exec("INSERT INTO settings (key, value) VALUES ('inputs-migrated', ?)", String(Date.now()));
+    // 実行した印を残します（2回目以降はここで止まります）。
+    this.sql.exec('INSERT INTO settings (key, value) VALUES (?, ?)', key, String(Date.now()));
     return { alreadyDone: false, scanned: rows.length, updated };
   }
   async fetch(request) {
@@ -331,7 +348,8 @@ export class Rankings extends DurableObject {
        * 記録を消したり書き換えたりはしません。実行できるのも1回だけです。
        */
       if (view === 'migrate') {
-        const result = this.migrateInputs();
+        // repair=1 は、移行の内容に誤りがあったときに作り直すためのものです。
+        const result = this.migrateInputs({ repair: q.get('repair') === '1' });
         if (result.alreadyDone) {
           return Response.json({ error: '移行は実行済みです' }, { status: 403 });
         }

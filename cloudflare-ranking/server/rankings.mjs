@@ -132,7 +132,14 @@ function deriveInputs(row) {
     multiplier: level.multiplier,
     cardsPerMinute: level.cardsPerMinute,
     keysPerCard: cards > 0 ? keys / cards : 0,
-    roundSeconds: karuta ? karutaDefaultSeconds : Number(row.setting),
+    /*
+     * 時間の厳しさを測る秒数。
+     * 競技かるたの setting は「枚数」なので、既定の制限時間を使います。
+     * 枚数指定タイムアタックの setting も「枚数」なので、そのまま使うと
+     * 制限時間が10秒などになってしまいます（時間の厳しさが上限に張り付く）。
+     * 枚数指定は制限時間が設定に無いため、60秒として扱います。
+     */
+    roundSeconds: karuta ? karutaDefaultSeconds : (target ? 60 : Number(row.setting)),
   };
   if (hundred) { inputs.hundredMode = true; inputs.hundredSeconds = seconds; }
   if (karuta) inputs.boardCards = Number(row.setting);
@@ -248,10 +255,14 @@ const server = http.createServer(async (req, res) => {
       const query = url.searchParams;
       // 移行の窓口（一度きり）。実行したら印を残し、2回目以降は拒否します。
       if (query.get('view') === 'migrate') {
+        // repair=1 は、移行の内容に誤りがあったときに作り直すためのものです。
+        const repair = query.get('repair') === '1';
+        const key = repair ? 'inputs-repaired' : 'inputs-migrated';
         db.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
-        const done = db.prepare("SELECT value FROM settings WHERE key='inputs-migrated'").get();
+        const done = db.prepare('SELECT value FROM settings WHERE key=?').get(key);
         if (done) fail(403, '移行は実行済みです');
-        const rows = db.prepare('SELECT id,competition,mode,setting,completed,correct,mistakes,time FROM records WHERE inputs IS NULL').all();
+        const where = repair ? '' : 'WHERE inputs IS NULL';
+        const rows = db.prepare(`SELECT id,competition,mode,setting,completed,correct,mistakes,time FROM records ${where}`).all();
         const update = db.prepare('UPDATE records SET inputs=? WHERE id=?');
         let updated = 0;
         db.exec('BEGIN IMMEDIATE');
@@ -262,7 +273,7 @@ const server = http.createServer(async (req, res) => {
             update.run(JSON.stringify(inputs), row.id);
             updated += 1;
           }
-          db.prepare("INSERT INTO settings (key, value) VALUES ('inputs-migrated', ?)").run(String(Date.now()));
+          db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(key, String(Date.now()));
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
         res.end(JSON.stringify({ scanned: rows.length, updated }));
