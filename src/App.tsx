@@ -40,7 +40,6 @@ import { MatchHud } from './components/MatchHud';
 import { PoetCard } from './components/PoetCard';
 import { PoemLine } from './components/PoemLine';
 import { RankingScreen } from './components/RankingScreen';
-import { RankingTable } from './components/RankingTable';
 import { ReadingLane } from './components/ReadingLane';
 import { ReadyScreen } from './components/ReadyScreen';
 import { ResultPanel } from './components/ResultPanel';
@@ -453,7 +452,7 @@ export function App() {
           {/* 盤面：プレイ中は札と入力ガイド、結果では成績を表示します。 */}
           {(playing || finished) && (
             <div ref={boardRef} tabIndex={-1}
-                 className={'play-board ' + (playing ? 'is-playing' : setup.endless ? '' : 'ranked-result')}>
+                 className={'play-board ' + (playing ? 'is-playing' : '')}>
               {/*
                 盤面の上端：状態（プレイ中／結果）と難易度・何枚目か。
                 競技かるたは上の HUD に残り枚数が出ているので重複を避け、
@@ -570,28 +569,13 @@ export function App() {
                   breakdown={karuta ? karutaRound.breakdown : round.breakdown}
                   roundSeconds={karuta ? karutaSeconds : setup.roundSeconds}
                   deckSize={karuta ? karutaCards : setup.deckSize}
+                  rows={submission.rows}
+                  resultId={resultId}
+                  rulesLabel={karuta
+                    ? '競技かるた・' + karutaCards + '枚'
+                    : setup.matchLabel + (setup.classic ? '・開始' + seconds + '秒' : '') + ' ／ ' + level.label}
+                  topCount={resultTopCount}
                 />
-              )}
-
-              {/* 結果画面のランキング。採点対象のプレイのときだけ表示します。 */}
-              {finished && (karuta || !setup.endless) && resultId && submission.rows && (
-                <section className="result-ranking" aria-labelledby="result-rank-title">
-                  <h3 id="result-rank-title">総合ランキング <small>TOP {resultTopCount}</small></h3>
-                  {/* どの条件のランキングか */}
-                  <p className="result-rules">
-                    {karuta
-                      ? <>競技かるた・{karutaCards}枚</>
-                      : <>{setup.matchLabel}{setup.classic && '・開始' + seconds + '秒'} ／ {level.label}</>}
-                  </p>
-                  {/* 今回の順位。圏外なら「圏外」と表示します。 */}
-                  <p className="result-place">
-                    <span>今回の順位</span>
-                    {placement > 0
-                      ? <strong>{placement}<small>位</small></strong>
-                      : <strong className="outside-top">圏外</strong>}
-                  </p>
-                  <RankingTable rows={submission.rows} currentId={resultId} />
-                </section>
               )}
 
               {/*

@@ -37,6 +37,46 @@
   @media (max-width:760px) { .menu-grid { grid-template-columns:minmax(0,1fr); } }
 
   .ranking-card .rank-row { height:auto; min-height:48px; row-gap:2px; padding-block:6px; }
+
+  /* --- 結果画面の並び --------------------------------------------------- */
+  /*
+   * 上から「順位 → スコア → 内訳とランキング（左右）→ 成績」の順に積みます。
+   * 幅が足りないときは左右分割をやめて1列にし、順位・スコアは中央のままにします。
+   */
+  .result-layout { display:grid; gap:10px; text-align:center; padding:10px 0 12px; }
+  .result-hero { display:grid; justify-items:center; gap:1px; }
+  .result-place-big { font:700 clamp(38px,6vw,62px)/1.1 serif; color:#f6d88a; }
+  .result-place-big small { font-size:22px; margin-left:2px; }
+  .result-place-big.outside-top { font-size:clamp(26px,4vw,38px); color:#d9c7a3; }
+  .result-place-big.none { color:#6f8178; }
+  .result-score-block { display:grid; justify-items:center; gap:0; }
+  .result-summary { margin:2px 0 0 !important; }
+
+  /* 3段目：左に内訳、右にランキング */
+  .result-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);
+    gap:12px 16px; align-items:start; text-align:left; }
+  @media (max-width:820px) { .result-columns { grid-template-columns:minmax(0,1fr); } }
+
+  /* 4段目：成績。左右に分けず、中央にまとめます */
+  .result-stats { display:grid; justify-items:center; gap:6px; }
+  .record-status { margin:0 !important; }
+  /*
+   * どこでその点が入ったかを棒で比べます。
+   * ラベル・棒・値の3つを1行にそろえ、メモは次の行へ回します。
+   */
+  .score-items { list-style:none; margin:0; padding:0; display:grid; gap:3px; }
+  .score-items li { display:grid; grid-template-columns:96px minmax(40px,1fr) auto; align-items:center;
+    gap:2px 8px; padding:4px 0; border-bottom:1px solid #2f4239; }
+  .score-item-label { color:#c3cfbd; font:600 11px/1.4 'Zen Kaku Gothic New',sans-serif; }
+  .score-item-bar { height:6px; border-radius:3px; background:#2b3b33; overflow:hidden; display:block; }
+  .score-item-bar i { display:block; height:100%; background:linear-gradient(90deg,#c8a86b,#f2d79a); }
+  .score-item-value { color:#f0d8a3; font:600 13px/1.3 'DM Mono',monospace; font-variant-numeric:tabular-nums;
+    white-space:nowrap; text-align:right; }
+  .score-item-value small { font:500 10px/1 sans-serif; color:#9aa79f; margin-left:2px; }
+  .score-item-note { grid-column:2 / -1; color:#8b9c92; font:500 10px/1.4 'Zen Kaku Gothic New',sans-serif; }
+  /* ミスによる減点（マイナスの寄与）は色を変えて、増えた点と区別します */
+  .score-items li.is-minus .score-item-bar i { background:linear-gradient(90deg,#8a4a41,#c2705f); }
+  .score-items li.is-minus .score-item-value { color:#e2a294; }
   .result-ranking { min-width:0; border:1px solid #827653; border-radius:4px; padding:12px 16px; background:#20302a; }
   .result-ranking h3 { margin:0; font:650 clamp(19px,2.2vw,27px)/1.3 serif; color:#f3e6c7; }
   .result-ranking h3 small { font:650 12px sans-serif; color:#d8c085; white-space:nowrap; }
@@ -45,18 +85,6 @@
   .result-place span { color:#eee4c9; font-size:14px; }
   .result-place strong { font:700 clamp(34px,5vw,54px)/1.15 serif; color:#f6d88a; }
   .result-place small,.result-place .outside-top { font-size:22px; }
-  /*
-   * 結果画面の名前欄。
-   * label の中で「公開する名前」と入力欄を縦に並べていたため、
-   * 行の高さが伸びて「名前を反映」だけ下にずれて見えていました。
-   * 横一列にそろえ、入力欄とボタンの高さを合わせます。
-   */
-  .save-row { flex-wrap:wrap; align-items:center; gap:8px 10px; }
-  .save-row label { display:flex; align-items:center; gap:8px; color:#c2c9be; font-size:12px; white-space:nowrap; }
-  .save-row input { width:170px; padding:8px 10px; font-size:12px; }
-  .save-row button { align-self:stretch; padding:0 16px; font-size:11px; white-space:nowrap; }
-  /* ランキングに載っている名前。折り返して下に回っても崩れないようにします */
-  .save-current { flex-basis:100%; color:#9aa89e; font-size:11px; text-align:center; }
   .result-ranking .rank-list { position:relative; overflow:auto; max-height:clamp(140px,33vh,340px); min-height:0; margin-top:8px; }
   .result-ranking .rank-row { height:auto; min-height:47px; padding:6px; gap:3px 8px; font-size:14px; }
   .result-ranking .rank-row strong { overflow-wrap:anywhere; min-width:0; }
@@ -64,11 +92,6 @@
   .result-ranking .rank-row>b { font-size:16px; }
   .rank-current { background:#40503a; box-shadow:inset 3px 0 #f4d584; }
   .rank-you { display:inline-block; margin-left:.5em; font:600 11px/1.4 sans-serif; color:#ffe5a5; }
-  @media (min-width:760px) {
-    .ranked-result { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); align-items:center; gap:10px 18px; }
-    .ranked-result > .board-top,.ranked-result > .board-stats { grid-column:1 / -1; }
-  }
-  @media (max-width:759px) { .ranked-result .result-panel { padding:14px 0; } }
   .rank-speeds { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:3px 16px; margin:0; font-size:12px; }
   .rank-speeds div { display:flex; align-items:baseline; gap:5px; }
   .rank-speeds dt { color:#a8b8ae; }
@@ -752,7 +775,7 @@
    * スコアを主役にします。枚数より大きく出し、その下に「なぜこの点か」を
    * 式と倍率の一覧で並べます。暗い盤面の上でも読めるよう、金色を基調にします。
    */
-  .result-score { display:block; font:700 clamp(46px,7vw,76px)/1.1 'DM Mono',monospace;
+  .result-score { display:block; font:700 clamp(42px,6.4vw,68px)/1.1 'DM Mono',monospace;
     color:#f4d791; letter-spacing:.02em; margin:2px 0 4px;
     font-variant-numeric:tabular-nums; }
   .result-score small { font:600 16px/1 'Zen Kaku Gothic New',sans-serif; color:#cbb98f;

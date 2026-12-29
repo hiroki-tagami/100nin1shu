@@ -21,7 +21,7 @@ import type { LowerUnit, ReaderUnit } from './karuta-reader';
 import { allPoems } from './poem-text';
 import { compileReading, completedKana } from './roman-guide';
 import {
-  completionBonus, emptyBreakdown, scoreCard, summarizeBreakdown, typingMetrics, windowKpm,
+  emptyBreakdown, scoreCard, summarizeBreakdown, typingMetrics, windowKpm,
 } from './scoring';
 import type { ScoreBreakdown } from './scoring';
 import { playKeySound } from './sounds';
@@ -327,7 +327,7 @@ export function useKaruta(options: Options) {
     cardScores.current = [];
     cardKeys.current = 0;
     missedOnCard.current = false;
-    setBreakdown(emptyBreakdown(roundSeconds / Math.max(1, cardCount)));
+    setBreakdown(emptyBreakdown(roundSeconds));
   }
 
   /** 盤面を作り、開始待ちへ移ります。 */
@@ -351,28 +351,18 @@ export function useKaruta(options: Options) {
     cardKeys.current = 0;
     missedOnCard.current = false;
     cardScores.current = [];
-    setBreakdown(emptyBreakdown(roundSeconds / Math.max(1, cardCount)));
+    setBreakdown(emptyBreakdown(roundSeconds));
     setScreen('play');
   }
 
   /**
    * プレイを終えて結果画面へ移ります。
-   * completedAll が true（全枚取り切った）ときだけ、完走ボーナスを加えます。
+   * 完走したかどうかで点数は変わりません（完走の価値は速さの倍率で反映されます）。
    */
-  function finishAt(now: number, completedAll = false) {
+  function finishAt(now: number) {
     elapsed.current = (now - startedAt.current) / 1000;
     stopReading();
-    const bonus = completedAll
-      ? completionBonus({
-        difficulty: karutaDisplayScoreRate(display),
-        roundSeconds: roundSeconds / Math.max(1, cardCount),
-        cards: taken.length,
-        averageKpm: typingMetrics(correctKeys, mistakes, elapsed.current).kpm,
-        missRate: Number(typingMetrics(correctKeys, mistakes, elapsed.current).missRate),
-      })
-      : 0;
-    if (bonus > 0) setScore(previous => previous + bonus);
-    setBreakdown(summarizeBreakdown([...cardScores.current], roundSeconds / Math.max(1, cardCount), bonus));
+    setBreakdown(summarizeBreakdown([...cardScores.current], roundSeconds));
     setScreen('result');
   }
 
@@ -457,7 +447,7 @@ export function useKaruta(options: Options) {
     const secondsOnCard = Math.max(0.001, (now - cardStartedAt.current) / 1000);
     const scored = scoreCard({
       difficulty: karutaDisplayScoreRate(display),
-      roundSeconds: roundSeconds / Math.max(1, cardCount),
+      roundSeconds,
       keys: cardKeys.current,
       seconds: secondsOnCard,
       missed: missedOnCard.current,
@@ -479,7 +469,7 @@ export function useKaruta(options: Options) {
       nextReading(nextRemaining);
     }, karutaJudgeHoldMs);
 
-    if (nextRemaining.length === 0) finishAt(now, true);
+    if (nextRemaining.length === 0) finishAt(now);
   }
 
   // --- 時計 ---------------------------------------------------------------

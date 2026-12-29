@@ -21,7 +21,7 @@ import { acquireCardImage, cardArtwork } from './poem-cards';
 import { alignPoem, allPoems, poemReading, upperReadingLength } from './poem-text';
 import { compileReading, completedKana } from './roman-guide';
 import {
-  allocateTimeBonus, completionBonus, emptyBreakdown, scoreCard, speedBonusSeconds,
+  allocateTimeBonus, emptyBreakdown, scoreCard, speedBonusSeconds,
   summarizeBreakdown, typingMetrics, windowKpm,
 } from './scoring';
 import type { ScoreBreakdown } from './scoring';
@@ -131,8 +131,6 @@ export function useRound(options: Options) {
   const bonusId = useRef(0);
   /** 札ごとの得点の記録。結果画面の内訳（正打数・倍率）に使います。 */
   const cards = useRef<ScoreBreakdown['cards']>([]);
-  /** 完走ボーナス。結果画面に出すため、確定した値を残します。 */
-  const finishBonus = useRef(0);
   /** ミスしたときの揺れアニメーション。連続ミスで重ならないように保持します。 */
   const missShake = useRef<Animation | null>(null);
 
@@ -274,7 +272,6 @@ export function useRound(options: Options) {
     setTyped('');
     setLeft(setup.roundSeconds);
     cards.current = [];
-    finishBonus.current = 0;
     setBreakdown(emptyBreakdown(setup.roundSeconds));
   }
 
@@ -304,23 +301,20 @@ export function useRound(options: Options) {
     cardCorrectKeys.current = 0;
     deadline.current = now + setup.roundSeconds * 1000;
     cards.current = [];
-    finishBonus.current = 0;
     setBreakdown(emptyBreakdown(setup.roundSeconds));
     setScreen('play');
   }
 
   /**
    * プレイを終えて結果画面に移ります。
+   * 経過時間を確定させ、点数の内訳をまとめてから画面を切り替えます。
    *
-   * completedCards は「最後まで打ち切った枚数」です。時間切れで終わったときは
-   * その時点の枚数を渡してもらい、完走していなければ完走ボーナスは0になります。
+   * 完走したかどうかで点数は変わりません。完走の価値は、速く終えるほど
+   * 速さの倍率が上がる形ですでに反映されています。
    */
-  function finishAt(now: number, completedCards = done, completedAll = false) {
+  function finishAt(now: number) {
     elapsed.current = (now - startedAt.current) / 1000;
-    // 完走ボーナスは、最後まで打ち切ったときだけ加点します。
-    const bonus = completedAll ? finishBonusPoints(completedCards) : 0;
-    if (bonus > 0) setScore(previous => previous + bonus);
-    setBreakdown(summarizeBreakdown([...cards.current], setup.roundSeconds, bonus));
+    setBreakdown(summarizeBreakdown([...cards.current], setup.countdown ? setup.roundSeconds : 0));
     setScreen('result');
   }
 
@@ -444,7 +438,7 @@ export function useRound(options: Options) {
       keys: scored.keys, points: scored.points, difficulty: scored.difficulty,
       pressure: scored.pressure, speed: scored.speed, accuracy: scored.accuracy,
     });
-    setBreakdown(summarizeBreakdown([...cards.current], setup.roundSeconds, finishBonus.current));
+    setBreakdown(summarizeBreakdown([...cards.current], setup.countdown ? setup.roundSeconds : 0));
 
     markMilestone(completionTitle(clean, nextStreak, extra),
       bonus, praiseFor(extra, clean), now, { points: scored.points, speedSeconds });
@@ -457,8 +451,7 @@ export function useRound(options: Options) {
     setTyped('');
 
     if (index + 1 === order.length && !setup.fixedTime) {
-      // 最後の札を打ち切ったので、枚数は「いまの1枚」を足した数で確定します。
-      finishAt(now, done + 1, true);
+      finishAt(now);
       return;
     }
 
@@ -521,26 +514,6 @@ export function useRound(options: Options) {
     });
     if (setup.endless) return { ...result, points: 0 };
     return result;
-  }
-
-  /**
-   * 完走ボーナス。最後まで打ち切ったときだけ加点します（無制限練習では0点）。
-   *
-   * 100首モードで全首クリアした場合と、枚数指定タイムアタックで目標枚数を
-   * 打ち切った場合が対象です。固定時間チャレンジは時間切れで終わるため対象外です。
-   */
-  function finishBonusPoints(completedCards: number) {
-    if (setup.endless || completedCards <= 0) return 0;
-    const { kpm, missRate } = typingMetrics(correctKeys, mistakes, elapsed.current);
-    const bonus = completionBonus({
-      difficulty: level.multiplier,
-      roundSeconds: setup.roundSeconds,
-      cards: completedCards,
-      averageKpm: kpm,
-      missRate: Number(missRate),
-    });
-    finishBonus.current = bonus;
-    return bonus;
   }
 
   /** 次の札へ進みます。山札を使い切ったら作り直します。 */

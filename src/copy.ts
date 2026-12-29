@@ -50,9 +50,9 @@ function pressureExplanation() {
   return `時間の厳しさは制限時間${referenceSeconds}秒で等倍。短いほど高く（30秒なら2倍）、長いほど低くなります。`;
 }
 
-/** 完走ボーナスの説明。 */
+/** 完走の扱いの説明。 */
 function finishExplanation() {
-  return '最後まで打ち切ると、完走ボーナスが入ります。';
+  return '完走したこと自体には加点しません（速く打ち切るほど速さの倍率が上がります）。';
 }
 
 /** 100首モードの時間延長ルール。 */

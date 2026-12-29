@@ -1,11 +1,13 @@
 // 結果画面のパネルです。
 //
-// スコアを主役にし、その下に「どうやってこの点になったか」を並べます。
-// 枚数や速度は、点数の根拠として読める順番にしています。
+// 上から順に、今回の順位 → スコア → 点数の内訳とランキング →
+// クリア枚数やミス率などの成績、という並びで読みます。
 
 import { defaultName, nameMaxLength } from '../game-rules';
 import { raceTime } from '../format';
 import type { TypingMetrics, ScoreBreakdown } from '../scoring';
+import type { RecordRow } from '../types';
+import { RankingTable } from './RankingTable';
 
 /** 画面に出す値（App.tsx から受け取ります）。 */
 type Props = {
@@ -47,7 +49,7 @@ type Props = {
   submittedName: string;
   /** 名前が入力されたとき。 */
   onChangeName: (name: string) => void;
-  /** 「名前を反映」が押されたとき。 */
+  /** 名前の入力が確定したとき（入力欄からフォーカスが外れたとき）。 */
   onSubmitName: () => void;
   /** 「再送信」が押されたとき。 */
   onResend: () => void;
@@ -59,6 +61,14 @@ type Props = {
   roundSeconds: number;
   /** 山札の枚数。時間の厳しさの説明に使います。 */
   deckSize: number;
+  /** 送信後の上位一覧。まだ送信していなければ null です。 */
+  rows: RecordRow[] | null;
+  /** 今回の記録のID（ランキングの「今回」の行を強調します）。 */
+  resultId?: string;
+  /** ランキングの見出しに出す条件（「100首モード・開始30秒 ／ 初級」など）。 */
+  rulesLabel: string;
+  /** ランキングの表示件数。 */
+  topCount: number;
 };
 
 /** 結果の要約文（モードによって変わります）。 */
@@ -75,80 +85,53 @@ function summaryText(props: Props) {
   return '';
 }
 
-/** 倍率を「×1.36」の形にします。 */
-function rate(value: number) {
-  return '×' + value.toFixed(2);
-}
-
-/**
- * 点数の根拠。
- *
- * 「正打数 × 難易度 × 時間の厳しさ × 速さ × 正確さ ＋ 完走ボーナス」の
- * どの倍率がいくつだったかを、そのまま並べます。
- */
-function ScoreFormula({ breakdown, deckSize }: {
+/** 点数の内訳（どの項目で何点とったか）。 */
+function ScoreDetail({ breakdown, deckSize }: {
   breakdown: ScoreBreakdown;
   deckSize: number;
 }) {
-  /** 札ごとの正打数の合計。式の先頭に出す「打った量」です。 */
-  const totalKeys = breakdown.cards.reduce((sum, card) => sum + card.keys, 0);
-  /** 1枚あたりに使える秒数（競技かるたはここで厳しさを測ります）。 */
-  const perCardSeconds = breakdown.roundSeconds;
+  const { contribution, cards } = breakdown;
+  /** 札ごとの正打数の合計。 */
+  const totalKeys = cards.reduce((sum, card) => sum + card.keys, 0);
+  /** 表示する項目。寄与が0でも並べ、どこが効いたかを比べられるようにします。 */
+  const items = [
+    { key: 'base', label: '打った量', value: contribution.base, note: `${totalKeys.toLocaleString()} 打` },
+    { key: 'difficulty', label: '難易度', value: contribution.difficulty, note: `×${breakdown.difficulty.toFixed(2)}` },
+    {
+      key: 'pressure', label: '時間の厳しさ', value: contribution.pressure,
+      // 60秒は「そのプレイ全体の制限時間」です（1枚あたりではありません）。
+      note: breakdown.roundSeconds > 0
+        ? `×${breakdown.pressure.toFixed(2)}（全体の制限時間 ${breakdown.roundSeconds} 秒）`
+        : '×1.00（時間の制限なし）',
+    },
+    { key: 'speed', label: '速さ', value: contribution.speed, note: `×${breakdown.speed.toFixed(2)}` },
+    { key: 'accuracy', label: '正確さ', value: contribution.accuracy, note: `×${breakdown.accuracy.toFixed(2)}` },
+  ];
+  /** 全体の得点（棒の長さの基準）。0のときは1にして0除算を防ぎます。 */
+  const scale = Math.max(1, ...items.map(item => Math.abs(item.value)));
 
   return (
-    <section className="score-formula" aria-labelledby="score-formula-title">
-      <h3 id="score-formula-title">この点数の根拠</h3>
-
-      {/* 1本の式として見せる部分。掛け算の記号は <i> で挟み、値だけを並べます */}
-      <p className="score-equation" aria-label="点数の計算式">
-        <span>{totalKeys.toLocaleString()}<small>打</small></span>
-        <i>×</i>
-        <span>{breakdown.difficulty.toFixed(2)}<small>難易度</small></span>
-        <i>×</i>
-        <span>{breakdown.pressure.toFixed(2)}<small>時間</small></span>
-        <i>×</i>
-        <span>{breakdown.speed.toFixed(2)}<small>速さ</small></span>
-        <i>×</i>
-        <span>{breakdown.accuracy.toFixed(2)}<small>正確さ</small></span>
-        {breakdown.completionBonus > 0 && (
-          <>
-            <i>＋</i>
-            <span>{breakdown.completionBonus.toLocaleString()}<small>完走</small></span>
-          </>
-        )}
-      </p>
-
-      {/* 各倍率の理由 */}
-      <dl className="score-reasons">
-        <div>
-          <dt>難易度</dt>
-          <dd>{rate(breakdown.difficulty)}<small>句の見え方の難しさ</small></dd>
-        </div>
-        <div>
-          <dt>時間の厳しさ</dt>
-          <dd>{rate(breakdown.pressure)}
-            <small>1枚あたり {perCardSeconds.toFixed(1)} 秒（短いほど高い）</small></dd>
-        </div>
-        <div>
-          <dt>速さ</dt>
-          <dd>{rate(breakdown.speed)}<small>打つ速さ（速いほど高い）</small></dd>
-        </div>
-        <div>
-          <dt>正確さ</dt>
-          <dd>{rate(breakdown.accuracy)}<small>ミスが少ないほど高い</small></dd>
-        </div>
-        <div>
-          <dt>完走ボーナス</dt>
-          <dd>{breakdown.completionBonus.toLocaleString()} 点
-            <small>{breakdown.completionBonus > 0 ? '最後まで打ち切った加点' : '完走していないため0'}</small></dd>
-        </div>
-      </dl>
-
-      {/* 枚数との関係。同じ点でも、枚数と速さの組み合わせは変わります */}
+    <section className="score-detail" aria-labelledby="score-detail-title">
+      <h3 id="score-detail-title">点数の内訳</h3>
+      <ul className="score-items">
+        {items.map(item => (
+          <li key={item.key} className={item.value < 0 ? 'is-minus' : undefined}>
+            <span className="score-item-label">{item.label}</span>
+            <span className="score-item-bar" aria-hidden="true">
+              {/* マイナスの寄与（ミスによる減点）は左向きの幅で示します */}
+              <i style={{ width: Math.abs(item.value) / scale * 100 + '%' }} />
+            </span>
+            <b className="score-item-value">
+              {item.value > 0 ? '＋' : ''}{item.value.toLocaleString()}<small>点</small>
+            </b>
+            <small className="score-item-note">{item.note}</small>
+          </li>
+        ))}
+      </ul>
       <p className="score-note">
-        1枚あたりの平均は {breakdown.cards.length
-          ? Math.round(breakdown.cards.reduce((sum, card) => sum + card.points, 0) / breakdown.cards.length)
-          : 0} 点（{deckSize}枚のうち{breakdown.cards.length}枚）。
+        1枚あたりの平均は {cards.length
+          ? Math.round(cards.reduce((sum, card) => sum + card.points, 0) / cards.length)
+          : 0} 点（{deckSize}枚のうち{cards.length}枚）。
         少ない枚数でも速く正確なら、多い枚数の点数を上回ります。
       </p>
     </section>
@@ -171,96 +154,129 @@ function RecallSummary({ done, hinted }: {
   );
 }
 
-/** ランキングに載せる名前を入力する欄。 */
-function NameForm({ name, submittedName, onChange, onSubmit }: {
-  /** 入力欄の中身。 */
-  name: string;
-  /** いまサーバーに登録されている名前（ランキングに表示されている名前）。 */
-  submittedName: string;
-  onChange: (name: string) => void;
-  onSubmit: () => void;
-}) {
+/**
+ * 総合ランキング。
+ * 名前はこの中で直接入力します（入力欄から離れた時点で反映）。
+ */
+function RankingSection({ props }: { props: Props }) {
   /** 実際に公開される名前（空なら「名無し」）。 */
-  const resolved = name.trim() || defaultName;
+  const resolved = props.name.trim() || defaultName;
+  /** 入力中の名前が、登録済みの名前と違うか。 */
+  const changed = resolved !== props.submittedName;
+
   return (
-    <div className="save-row">
-      <label>公開する名前
-        <input value={name} placeholder={defaultName} maxLength={nameMaxLength}
-               onChange={event => onChange(event.target.value)} />
+    <section className="result-ranking" aria-labelledby="result-rank-title">
+      <h3 id="result-rank-title">総合ランキング <small>TOP {props.topCount}</small></h3>
+      {/* どの条件のランキングか */}
+      <p className="result-rules">{props.rulesLabel}</p>
+
+      {/* 今回の順位。圏外なら「圏外」と表示します。 */}
+      <p className="result-place">
+        <span>今回の順位</span>
+        {props.placement > 0
+          ? <strong>{props.placement}<small>位</small></strong>
+          : <strong className="outside-top">圏外</strong>}
+      </p>
+
+      {/* 名前はランキングの中で直接入力します。入力欄から離れたら反映します。 */}
+      <label className="rank-name-field">
+        <span>公開する名前</span>
+        <input value={props.name} placeholder={defaultName} maxLength={nameMaxLength}
+               onChange={event => props.onChangeName(event.target.value)}
+               onBlur={() => { if (changed) props.onSubmitName(); }}
+               onKeyDown={event => {
+                 if (event.key !== 'Enter') return;
+                 // Enter でも反映して、入力欄から離れます。
+                 event.preventDefault();
+                 if (changed) props.onSubmitName();
+                 event.currentTarget.blur();
+               }} />
       </label>
-      {/* 入力中の名前が、いま登録されている名前と同じときは押せないようにします */}
-      <button disabled={resolved === submittedName} onClick={onSubmit}>名前を反映</button>
+
       {/* ランキングに載っている名前をそのまま見せて、反映されたかを確かめられます */}
       <small className="save-current">
-        {submittedName ? `ランキングの表示：${submittedName}` : 'まだ名前が反映されていません'}
+        {props.submittedName ? `ランキングの表示：${props.submittedName}` : 'まだ名前が反映されていません'}
       </small>
-    </div>
+
+      {/* 取得できていれば表、まだなら「読み込み中」を出します */}
+      {props.rows
+        ? <RankingTable rows={props.rows} currentId={props.resultId} />
+        : <p role="status">ランキングを読み込み中…</p>}
+    </section>
   );
 }
 
 /** 結果画面の中身。 */
 export function ResultPanel(props: Props) {
   const { measured, endless } = props;
+  /** ランキングを出すか（採点なしの練習では出しません）。 */
+  const showRanking = !endless;
 
   return (
-    <div className="result-panel">
-      {/* 主役はスコア。大きな数字で出します */}
-      <div className="result-kicker">SCORE</div>
-      <strong className="result-score">
-        {props.endless ? '—' : props.score.toLocaleString()}
-        <small>点</small>
-      </strong>
-      <p className="result-summary">{summaryText(props)}</p>
+    <div className="result-panel result-layout">
+      {/* 1段目：今回の順位を中央に大きく */}
+      <div className="result-hero">
+        <span className="result-kicker">今回の順位</span>
+        {showRanking
+          ? (props.placement > 0
+            ? <strong className="result-place-big">{props.placement}<small>位</small></strong>
+            : <strong className="result-place-big outside-top">圏外</strong>)
+          : <strong className="result-place-big none">—</strong>}
+        <p className="result-summary">{summaryText(props)}</p>
+      </div>
 
-      {/* 練習（採点なし）では、根拠の代わりにその旨を出します */}
-      {props.endless
-        ? <p className="score-note">採点なしの練習のため、点数はつきません。</p>
-        : <ScoreFormula breakdown={props.breakdown} deckSize={props.deckSize} />}
+      {/* 2段目：獲得したスコア */}
+      <div className="result-score-block">
+        <span className="result-kicker">SCORE</span>
+        <strong className="result-score">
+          {endless ? '—' : props.score.toLocaleString()}
+          <small>点</small>
+        </strong>
+      </div>
 
-      {/* 暗唱モードだけ、ヒントの使用状況を出します */}
-      {props.mode === 'recall' && (
-        <RecallSummary done={props.done} hinted={props.hintedCompletions} />
-      )}
+      {/* 3段目：左に点数の内訳、右に総合ランキング */}
+      <div className="result-columns">
+        {endless
+          ? <p className="score-note">採点なしの練習のため、点数はつきません。</p>
+          : <ScoreDetail breakdown={props.breakdown} deckSize={props.deckSize} />}
+        {showRanking ? <RankingSection props={props} /> : null}
+      </div>
 
-      {/* タイピング成績。点数の根拠になる数字をまとめます */}
-      <dl className="typing-stats" aria-label="タイピング成績">
-        <div>
-          <dt>クリア枚数</dt>
-          <dd>{props.done}<small> 枚</small></dd>
-        </div>
-        <div>
-          <dt>最高タイプ速度</dt>
-          <dd>{Math.round(props.peakKpm)} 正打/分
-            {/* 分だけでなく秒あたりも添えると、速さがイメージしやすくなります */}
-            <small className="per-second">{(props.peakKpm / 60).toFixed(2)} 正打/秒</small></dd>
-        </div>
-        <div>
-          <dt>平均タイプ速度</dt>
-          <dd>{measured.kpm} 正打/分
-            <small className="per-second">{measured.kps.toFixed(2)} 正打/秒</small></dd>
-        </div>
-        <div><dt>ミス率</dt><dd>{measured.missRate}%</dd></div>
-      </dl>
+      {/* 4段目：クリア枚数やミス率などの成績 */}
+      <div className="result-stats">
+        {props.mode === 'recall' && (
+          <RecallSummary done={props.done} hinted={props.hintedCompletions} />
+        )}
+        <dl className="typing-stats" aria-label="タイピング成績">
+          <div>
+            <dt>クリア枚数</dt>
+            <dd>{props.done}<small> 枚</small></dd>
+          </div>
+          <div>
+            <dt>最高タイプ速度</dt>
+            <dd>{Math.round(props.peakKpm)} 正打/分
+              <small className="per-second">{(props.peakKpm / 60).toFixed(2)} 正打/秒</small></dd>
+          </div>
+          <div>
+            <dt>平均タイプ速度</dt>
+            <dd>{measured.kpm} 正打/分
+              <small className="per-second">{measured.kps.toFixed(2)} 正打/秒</small></dd>
+          </div>
+          <div><dt>ミス率</dt><dd>{measured.missRate}%</dd></div>
+        </dl>
 
-      {/* ランキングへの送信状況。練習モードでは表示しません */}
-      {!endless && (
-        <>
-          {/* role="status" を付けると、読み上げソフトが状況の変化を伝えてくれます */}
-          <p role="status">
+        {/* 送信の状態は、成績の下に小さく出します */}
+        {!endless && (
+          <p role="status" className="record-status">
             {props.recordStatus}
             {props.saveFailed && <button onClick={props.onResend}>再送信</button>}
           </p>
-          {/* ランキングに入ったときだけ、名前を変えられるようにします */}
-          {props.placement > 0 && (
-            <NameForm name={props.name} submittedName={props.submittedName}
-                      onChange={props.onChangeName} onSubmit={props.onSubmitName} />
-          )}
-        </>
-      )}
+        )}
 
-      <button className="restart" onClick={props.onRestart} aria-keyshortcuts="Enter Escape Space">
-        再挑戦の開始待ちへ（Enter / Esc / Space）
-      </button>
+        <button className="restart" onClick={props.onRestart} aria-keyshortcuts="Enter Escape Space">
+          再挑戦の開始待ちへ（Enter / Esc / Space）
+        </button>
+      </div>
     </div>
   );
 }

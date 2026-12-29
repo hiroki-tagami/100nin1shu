@@ -5,7 +5,7 @@
 //
 // 得点の式（すべての競技・難易度で共通）:
 //
-//   得点 = Σ 1枚ごとの得点 ＋ 完走ボーナス
+//   得点 = Σ 1枚ごとの得点
 //
 // 1枚ごとの得点 = 正打数
 //              × 1打の基本点
@@ -17,8 +17,6 @@
 // 難易度・制限時間・枚数のどれを変えても、この1本の式で説明できます。
 
 import {
-  averageKeysPerCard,
-  completionBonusRate,
   missPenaltyRate,
   pointsPerKey,
   referenceKpm,
@@ -116,22 +114,41 @@ export type ScoreBreakdown = {
     /** 正確さの倍率。 */
     accuracy: number;
   }[];
-  /** 完走ボーナス。 */
-  completionBonus: number;
   /** 使った制限時間（秒）。時間の厳しさの根拠です。 */
   roundSeconds: number;
-  /** プレイ全体の平均倍率（札ごとの平均）。 */
+  /**
+   * プレイ全体の平均倍率（札ごとの平均）。
+   * 倍率は「基準の得点にいくつ掛かったか」を表します。
+   * 下の contribution と合わせて、どの項目で何点ぶん稼いだかを出せます。
+   */
   difficulty: number;
   pressure: number;
   speed: number;
   accuracy: number;
+  /**
+   * 項目ごとの「稼いだ点数」。
+   *
+   * 得点は倍率の掛け算なので、単純に分け合うことはできません。
+   * そこで「その倍率だけを 1.0 に戻したときの得点の差」を、その項目の寄与とします。
+   * base ＋ difficulty ＋ pressure ＋ speed ＋ accuracy が、
+   * ほぼ実際の得点に一致します（丸めのぶんだけずれます）。
+   */
+  contribution: {
+    /** 倍率をすべて 1.0 としたときの「打った量」ぶんの点。 */
+    base: number;
+    difficulty: number;
+    pressure: number;
+    speed: number;
+    accuracy: number;
+  };
 };
 
 /** 記録がないときの内訳。 */
 export function emptyBreakdown(roundSeconds = 0): ScoreBreakdown {
   return {
-    cards: [], completionBonus: 0, roundSeconds,
+    cards: [], roundSeconds,
     difficulty: 1, pressure: 1, speed: 1, accuracy: 1,
+    contribution: { base: 0, difficulty: 0, pressure: 0, speed: 0, accuracy: 0 },
   };
 }
 
@@ -142,7 +159,6 @@ export function emptyBreakdown(roundSeconds = 0): ScoreBreakdown {
 export function summarizeBreakdown(
   cards: ScoreBreakdown['cards'],
   roundSeconds: number,
-  completionBonusPoints: number,
 ): ScoreBreakdown {
   if (!cards.length) return emptyBreakdown(roundSeconds);
   /** 重み（正打数）の合計。 */
@@ -152,12 +168,48 @@ export function summarizeBreakdown(
     cards.reduce((sum, card) => sum + pick(card) * card.keys, 0) / weight;
   return {
     cards,
-    completionBonus: completionBonusPoints,
     roundSeconds,
     difficulty: average(card => card.difficulty),
     pressure: average(card => card.pressure),
     speed: average(card => card.speed),
     accuracy: average(card => card.accuracy),
+    contribution: contributionOf(cards),
+  };
+}
+
+/**
+ * 項目ごとの寄与点を求めます。
+ *
+ * 倍率は掛け算なので、素の点数を単純に分け合うことはできません。
+ * そこで「打った量 → 難易度 → 時間 → 速さ → 正確さ」の順に1つずつ掛けていき、
+ * 掛ける前と後の差を、その項目が増やした点とします。
+ * 差をすべて足すと、実際の得点に一致します（丸めのぶんだけずれます）。
+ */
+function contributionOf(cards: ScoreBreakdown['cards']) {
+  /** 項目ごとの合計。 */
+  const total = { base: 0, difficulty: 0, pressure: 0, speed: 0, accuracy: 0 };
+  for (const card of cards) {
+    /** 打った量だけの点。ここから倍率を1つずつ掛けていきます。 */
+    let running = card.keys * pointsPerKey;
+    total.base += running;
+    const steps: [keyof typeof total, number][] = [
+      ['difficulty', card.difficulty],
+      ['pressure', card.pressure],
+      ['speed', card.speed],
+      ['accuracy', card.accuracy],
+    ];
+    for (const [key, rate] of steps) {
+      const next = running * rate;
+      total[key] += next - running;
+      running = next;
+    }
+  }
+  return {
+    base: Math.round(total.base),
+    difficulty: Math.round(total.difficulty),
+    pressure: Math.round(total.pressure),
+    speed: Math.round(total.speed),
+    accuracy: Math.round(total.accuracy),
   };
 }
 
@@ -196,32 +248,6 @@ export function scoreCard(options: {
   const accuracy = accuracyRate(Number(missRate));
   const points = Math.round(keys * pointsPerKey * difficulty * pressure * speed * accuracy);
   return { points, keys, difficulty, pressure, speed, accuracy, kpm };
-}
-
-/**
- * 完走ボーナスを計算します。
- *
- * 「最後まで打ち切った」ことへの加点で、1枚ぶんの得点に見積もりを掛けた値です。
- * 平均的な札（averageKeysPerCard 打）を基準の速さで打ったときの得点を、
- * そのとき使っていた倍率で見積もります。
- */
-export function completionBonus(options: {
-  /** 難易度の倍率。 */
-  difficulty: number;
-  /** 制限時間（秒）。 */
-  roundSeconds: number;
-  /** 完走した枚数。少ないほど1枚あたりの価値が高いので、0のときは0です。 */
-  cards: number;
-  /** 平均の速さ（正打/分）。 */
-  averageKpm: number;
-  /** 平均のミス率（%）。 */
-  missRate: number;
-}) {
-  if (options.cards <= 0) return 0;
-  const perCard = averageKeysPerCard * pointsPerKey * options.difficulty
-    * timePressure(options.roundSeconds) * speedRate(options.averageKpm)
-    * accuracyRate(options.missRate);
-  return Math.round(perCard * completionBonusRate);
 }
 
 /**
