@@ -36,6 +36,24 @@ jobs:
           wranglerVersion: "4"
           command: deploy --config ./cloudflare-ranking/wrangler.jsonc
 
+      # 保存済みの記録の作り直し（一度きり）。
+      # 点数計算式を変更したとき、保存済みの記録を新しい式で再計算します。
+      # view=rescore-v3 は印を無視して再実行できるので、計算式の修正時に使います。
+      # 手動で何度も呼ばれると負荷になるため、デプロイ時に 1 回だけ自動実行します。
+      - name: Rescore saved records (once per deploy)
+        env:
+          WORKER_URL: ${{ steps.worker.outputs.deployment-url }}
+        run: |
+          if [ ! -f cloudflare-ranking/migrate-inputs.mjs ]; then
+            echo "スクリプトが無いので省略します"
+            exit 0
+          fi
+          if [ -z "$WORKER_URL" ]; then
+            echo "::error::Worker の URL を取得できませんでした"
+            exit 1
+          fi
+          node cloudflare-ranking/migrate-inputs.mjs --view=rescore-v3 "$WORKER_URL"
+
   build:
     needs: rankings
     runs-on: ubuntu-latest
@@ -47,6 +65,14 @@ jobs:
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      # 点数はブラウザとランキングAPIの両方で計算します。式がそろっているかを確かめます。
+      - name: Check scoring parity
+        run: |
+          if [ -f cloudflare-ranking/check-scoring.mjs ]; then
+            npm run check:scoring
+          else
+            echo "::warning::check-scoring.mjs が無いので省略します"
+          fi
       - name: Select ranking API for Pages
         env:
           CONFIGURED_API: ${{ vars.VITE_RANKING_API_URL }}

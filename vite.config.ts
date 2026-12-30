@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   server: {
-    proxy: { '/api/rankings': process.env.RANKING_PROXY_TARGET || 'http://127.0.0.1:8787' },
+    // ランキングと参加人数のAPIを、開発用のランキングサーバーへ転送します。
+    proxy: { '/api': process.env.RANKING_PROXY_TARGET || 'http://127.0.0.1:8787' },
   },
 });

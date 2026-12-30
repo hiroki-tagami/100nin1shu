@@ -3,7 +3,7 @@
 // 送信する内容の組み立てと、送信後の状態更新を
 // 1か所に集めることで、画面のコードを短く保てます。
 
-import { defaultName } from './game-rules';
+import { defaultName, nameMaxLength } from './game-rules';
 import { randomHex } from './format';
 import { submitRanking } from './ranking-client';
 import type { RecordRow } from './types';
@@ -44,7 +44,14 @@ export function placementOf(rows: RecordRow[] | null, id?: string) {
   return rows.findIndex(row => row.id === id) + 1;
 }
 
-/** 名前が空でも公開できるように整えます。 */
+/**
+ * サーバーへ送る名前を整えます。
+ *
+ * サーバーは「前後の空白を除いて1〜nameMaxLength文字、制御文字なし」以外を受け付けません。
+ * 端末に保存された名前が長すぎたり制御文字を含んでいたりすると、名前だけでなく
+ * 記録そのものが拒否されて「登録できない」状態になるため、送る直前にそろえます。
+ */
 export function publicName(name: string) {
-  return name.trim() || defaultName;
+  const cleaned = name.replace(/[\u0000-\u001f\u007f]/gu, '').trim().slice(0, nameMaxLength).trim();
+  return cleaned || defaultName;
 }

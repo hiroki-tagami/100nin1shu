@@ -1,14 +1,11 @@
 // ランキングの読み書きをまとめたファイルです。
 //
-// 2種類のランキングを扱います。
-//  1. みんなの記録 … サーバー（ランキングAPI）に保存される、公開ランキング
-//  2. この端末の記録 … ブラウザーの localStorage に保存した、自分だけの記録
-//
+// みんなの記録（サーバーのランキングAPI）だけを扱います。
 // 通信の細かい設定（タイムアウトやヘッダー）はこのファイルだけに書きます。
 
-import { STORAGE_KEYS, rankingEndpoint, rankingTimeoutMs } from './game-rules';
-import type { Competition, VerseMode } from './game-rules';
-import type { RankingFilters, RecordRow } from './types';
+import { rankingEndpoint, rankingTimeoutMs } from './game-rules';
+import type { RankingFilters, RecordRow, ScoreInputs, SpeedMetric } from './types';
+import { scoreRound } from './scoring';
 
 // --- みんなの記録（サーバー） ---------------------------------------------
 
@@ -35,7 +32,41 @@ async function requestRanking(url: URL, init: RequestInit = {}): Promise<RecordR
 
   const rows: unknown = await response.json();
   if (!isRecordRowList(rows)) throw new Error('ランキングの応答が不正です');
-  return rows;
+  return rows.map(withComputedScore);
+}
+
+/**
+ * 保存された入力から、スコアを計算し直します。
+ *
+ * スコアそのものは保存していないので、表示のたびに計算します。
+ * これにより、計算方法を変えても過去の記録が自動で新しい式になります。
+ * 入力がない古い記録は、サーバーに保存されたスコアをそのまま使います。
+ */
+function withComputedScore(row: RecordRow): RecordRow {
+  /** サーバーは JSON 文字列で返すので、ここで読み取ります。 */
+  const inputs = parseInputs(row.inputs);
+  if (!inputs) return row;
+  try {
+    const { points } = scoreRound(inputs);
+    return { ...row, score: points };
+  } catch {
+    // 古い形式の入力で計算できないときは、保存された値を使います。
+    return row;
+  }
+}
+
+/** 保存された入力を読み取ります。オブジェクトで返る場合と JSON 文字列で返る場合の両方に対応します。 */
+function parseInputs(value: unknown): ScoreInputs | null {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return parsed && typeof parsed === 'object' ? parsed as ScoreInputs : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof value === 'object' ? value as ScoreInputs : null;
 }
 
 /** 受け取ったデータが記録の配列として正しいかを調べます。 */
@@ -59,10 +90,33 @@ function globalQuery(filters: RankingFilters) {
   return params.toString();
 }
 
+/**
+ * 記録をスコア順に並べ替えます。
+ *
+ * サーバーは保存時のスコア（キャッシュ）で並べていますが、計算式を変えると
+ * 表示するスコアと順番がずれるため、表示の直前に並べ替え直します。
+ */
+export function sortByScore(rows: RecordRow[]) {
+  return [...rows].sort((a, b) =>
+    b.score - a.score || b.completed - a.completed || a.date - b.date);
+}
+
 /** 総合ランキング（みんなの記録）を取得します。 */
 export function fetchGlobalRanking(filters: RankingFilters) {
   const url = rankingUrl();
   url.search = globalQuery(filters);
+  return requestRanking(url).then(sortByScore);
+}
+
+/**
+ * 速度ランキング（速さだけで並べた表）を取得します。
+ *
+ * metric は 'average'（1プレイの平均速度）か 'peak'（直近5秒の最高速度）です。
+ * 競技・難易度をまたいで並ぶので、絞り込みの条件は付けません。
+ */
+export function fetchSpeedRanking(metric: SpeedMetric) {
+  const url = rankingUrl();
+  url.search = new URLSearchParams({ view: 'speed', metric }).toString();
   return requestRanking(url);
 }
 
@@ -72,7 +126,7 @@ export function submitRanking(payload: Record<string, unknown>) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
-  });
+  }).then(sortByScore);
 }
 
 // --- 参加人数（サーバー） -------------------------------------------------
@@ -99,27 +153,4 @@ export async function fetchPresence(client?: string): Promise<number> {
     throw new Error('参加人数の応答が不正です');
   }
   return online;
-}
-
-// --- この端末の記録（localStorage） ---------------------------------------
-
-/** 難易度ごとの保存先キーを返します。 */
-export function rankingKey(mode: VerseMode) {
-  return mode === 'split' ? STORAGE_KEYS.legacyRanking : STORAGE_KEYS.legacyRanking + '-' + mode;
-}
-
-/** 競技・難易度・設定ごとの保存先キーを返します。 */
-export function competitionKey(mode: VerseMode, competition: Competition, limit: number) {
-  const unit = competition === 'target' ? '枚' : '秒';
-  return rankingKey(mode) + '-' + competition + '-' + limit + unit;
-}
-
-/** この端末に保存されている記録を読み込みます。 */
-export function readLocalRankings(key: string): RecordRow[] {
-  try {
-    const rows: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(rows) ? (rows as RecordRow[]) : [];
-  } catch {
-    return [];
-  }
 }

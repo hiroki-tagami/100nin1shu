@@ -4,8 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#10191b" />
+    <!-- ファビコン。SVG に対応したブラウザーはこちらの鮮明な絵を使います -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- SVG を読めない環境向けの予備。SVG 非対応でも札の絵が出るようにします -->
+    <link rel="alternate icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- iOS でホーム画面に追加したときのアイコン。iOS は SVG を読めないため PNG を使います -->
+    <link rel="apple-touch-icon" href="/favicon.png" sizes="180x180" />
     <meta name="description" content="百人一首をローマ字で打って競うタイピングゲーム" />
-    <title>歌麿タイピング | UTAMARO-BOY TYPING</title>
+    <title>歌麻呂タイピング | UTAMARO-BOY TYPING</title>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

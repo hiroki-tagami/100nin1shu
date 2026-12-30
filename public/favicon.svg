@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  歌麻呂タイピングのファビコン。
+
+  サイトのロゴ（金の枠に「歌」）と、実際の取り札（縦長の和紙に縦書きの文字）を
+  組み合わせています。16px でも形が分かるよう、要素は3つだけに絞りました。
+    ・深緑の背景（サイトの配色）
+    ・金の枠（ロゴの囲み）
+    ・生成り色の札と、その上に書いた一字
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="歌麻呂タイピング">
+  <!-- 背景。サイト全体と同じ深緑 -->
+  <rect width="32" height="32" rx="5" fill="#10191b"/>
+
+  <!-- 金の枠。ロゴの囲みと同じ位置に置きます -->
+  <rect x="2.5" y="2.5" width="27" height="27" rx="3.5" fill="none"
+        stroke="#d3ad6b" stroke-width="1.4"/>
+
+  <!-- 取り札。和紙色の縦長の面 -->
+  <rect x="9" y="5.5" width="14" height="21" rx="1.2" fill="#f5eeda"/>
+
+  <!-- 札に書いた一字。赤い線で、筆で書いたような軽い味を出します -->
+  <path d="M16 10v12M12.6 13.2h6.8M13.2 17.6h5.6M12.6 21.4h6.8"
+        stroke="#96442f" stroke-width="1.7" stroke-linecap="round"/>
+</svg>

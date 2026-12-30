@@ -51,6 +51,31 @@ export function savePlayerName(name: string) {
   }
 }
 
+// --- 参加人数を数えるためのID ---------------------------------------------
+
+/**
+ * このブラウザーを表すIDを返します。
+ *
+ * リロードするたびに作り直すと、同じ人が何度も新しい参加者として数えられ、
+ * 人数がどんどん増えてしまいます。そこで、一度作ったIDは localStorage に残し、
+ * 2回目以降は同じIDを使い回します。
+ */
+export function loadClientId(create: () => string) {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.clientId);
+    if (saved && /^[0-9a-f]{16}$/.test(saved)) return saved;
+  } catch {
+    // 読み出せない環境では、その場で作ったIDを使います。
+  }
+  const created = create();
+  try {
+    localStorage.setItem(STORAGE_KEYS.clientId, created);
+  } catch {
+    // 保存できない環境では、毎回新しいIDになります（人数が少し増えて見えます）。
+  }
+  return created;
+}
+
 // --- トップ画面で表示する札 -----------------------------------------------
 
 /** 前回トップ画面で表示した札の番号を返します。 */

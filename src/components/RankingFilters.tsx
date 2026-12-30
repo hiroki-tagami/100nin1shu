@@ -24,7 +24,8 @@ function withAll<T extends string>(items: Option<T>[]): Option<T>[] {
 
 /** 競技の選択肢。 */
 export function competitionOptions(): Option<Competition>[] {
-  return withAll(competitionKeys.map(value => ({
+  // 練習は順位を競わないので、ランキングの絞り込みには出しません。
+  return withAll(competitionKeys.filter(key => key !== 'drill').map(value => ({
     value,
     label: competitionMeta[value].short,
     icon: competitionMeta[value].icon,

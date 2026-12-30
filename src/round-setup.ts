@@ -3,8 +3,8 @@
 // 画面には関係のない純粋な計算なので、条件の組み合わせを確かめやすくなっています。
 // たとえば「100首モードで持ち時間0秒なら採点なしの練習」といった判断はここに集めています。
 
-import { competitions } from './game-rules';
-import type { Competition, VerseMode } from './game-rules';
+import { competitions, defaultDrillCards, defaultDrillOrder } from './game-rules';
+import type { Competition, DrillOrder, VerseMode } from './game-rules';
 import { allPoems } from './poem-text';
 
 /** 1回のプレイの条件。 */
@@ -19,6 +19,13 @@ export type RoundSetup = {
   fixedTime: boolean;
   /** 採点なしの練習か。 */
   endless: boolean;
+  /**
+   * 札を覚えるための練習モードか。
+   *
+   * 採点なし・ランキング対象外で、決まり字だけを見せて続きを打ちます。
+   * 「暗唱」や「かるた」の前段として、まず札そのものを覚えるための遊び方です。
+   */
+  drill: boolean;
   /** 残り時間を表示するか。 */
   countdown: boolean;
   /** 時間延長のルールを使うか。 */
@@ -27,6 +34,8 @@ export type RoundSetup = {
   roundSeconds: number;
   /** 1回のプレイで使う札の枚数。 */
   deckSize: number;
+  /** 練習モードで出す札の並べ方（練習以外では weak-easy）。 */
+  drillOrder: DrillOrder;
   /** ランキングに保存するときの「設定」値。 */
   rankingLimit: number;
   /** 「100首モード・10枚」のような表示用ラベル。 */
@@ -41,21 +50,34 @@ export function describeRound(options: {
   seconds: number;
   cardTarget: number;
   fixedSeconds: number;
+  /** 練習で出す札の並べ方。 */
+  drillOrder?: DrillOrder;
+  /** 練習で出す札の枚数。 */
+  drillCards?: number;
 }): RoundSetup {
   const { competition, mode, seconds, cardTarget, fixedSeconds } = options;
+  /** 練習モードか（競技として選ぶ、独立した遊び方です）。 */
+  const drill = competition === 'drill';
 
   const classic = competition === 'hundred';
   const timeAttack = competition === 'target';
   const fixedTime = competition === 'fixed';
-  // 100首モードの「時間無制限」だけが採点対象外です。
-  const endless = classic && seconds === 0;
+  // 100首モードの「時間無制限」と、札を覚える練習は採点対象外です。
+  const endless = drill || (classic && seconds === 0);
+  // 練習は時間を競わないので、制限時間も時間延長のルールも持ちません。
+  // 「時間無制限」も時計を持たないので、counter を出すのは制限時間のあるときだけです。
   const countdown = fixedTime || (classic && !endless);
   const extendTime = classic && !endless;
-  const roundSeconds = fixedTime ? fixedSeconds : seconds;
-  const deckSize = timeAttack ? cardTarget : allPoems.length;
+  // 練習は時間を競わないので、時計を持たせません。
+  const roundSeconds = drill ? 0 : fixedTime ? fixedSeconds : seconds;
+  const deckSize = drill
+    ? Math.min(options.drillCards ?? defaultDrillCards, allPoems.length)
+    : timeAttack ? cardTarget : allPoems.length;
 
-  const condition = timeAttack ? cardTarget + '枚' : fixedTime ? fixedSeconds + '秒' : '';
-  const matchLabel = competitions[competition] + (condition ? '・' + condition : '');
+  const condition = drill
+    ? (options.drillCards ?? defaultDrillCards) + '枚'
+    : timeAttack ? cardTarget + '枚' : fixedTime ? fixedSeconds + '秒' : '';
+  const matchLabel = (drill ? '札を覚える練習' : competitions[competition]) + (condition ? '・' + condition : '');
 
   return {
     competition,
@@ -64,6 +86,8 @@ export function describeRound(options: {
     timeAttack,
     fixedTime,
     endless,
+    drill,
+    drillOrder: options.drillOrder ?? defaultDrillOrder,
     countdown,
     extendTime,
     roundSeconds,
@@ -71,7 +95,9 @@ export function describeRound(options: {
     // 開始時の持ち時間を保存先の条件に含め、延長した秒数とは区別します。
     rankingLimit: timeAttack ? cardTarget : roundSeconds,
     matchLabel,
-    objective: objectiveFor({ timeAttack, fixedTime, cardTarget, fixedSeconds }),
+    objective: drill
+      ? '決まり字だけを見せて、一首を最後まで打ち切ります。採点はなく、ランキングにも載りません。'
+      : objectiveFor({ timeAttack, fixedTime, cardTarget, fixedSeconds }),
   };
 }
 
@@ -81,9 +107,9 @@ function objectiveFor(options: {
   cardTarget: number;
   fixedSeconds: number;
 }) {
-  if (options.timeAttack) return options.cardTarget + '枚を打ち切るまでのタイムで競います。';
-  if (options.fixedTime) return options.fixedSeconds + '秒で打ち切った枚数を競います。百首で山札を入れ替えます。';
-  return '百首完走を目指します。';
+  if (options.timeAttack) return options.cardTarget + '枚を打ち切るまでのタイムを競います。';
+  if (options.fixedTime) return options.fixedSeconds + '秒で何枚打てるかを競います。100首を使い切ったら、山札を入れ替えて続きます。';
+  return '100首の完走を目指します。';
 }
 
 /** 山札をシャッフルします。前回と同じ札が先頭にならないようにします。 */
