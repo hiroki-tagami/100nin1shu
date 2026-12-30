@@ -44,7 +44,7 @@
 
   /* --- 結果画面の並び --------------------------------------------------- */
   /*
-   * 上から「順位 → スコア → 内訳とランキング（左右）→ 成績」の順に積みます。
+   * 上から「順位 → スコア → 成績 → 内訳とランキング（左右）→ 送信と再挑戦」の順に積みます。
    * 幅が足りないときは左右分割をやめて1列にし、順位・スコアは中央のままにします。
    */
   .result-layout { display:grid; gap:10px; text-align:center; padding:10px 0 12px; }
@@ -64,7 +64,7 @@
   .result-summary { margin:2px 0 0 !important; }
 
   /*
-   * 4段目：このモードのランキングと総合ランキングを左右に並べます。
+   * 5段目：このモードのランキングと総合ランキングを左右に並べます。
    * 幅が足りないときは1列に積み、表が潰れないようにします。
    */
   .result-rankings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
@@ -79,8 +79,10 @@
   .rank-name-field input:focus-visible { outline:3px solid #edc67c; outline-offset:2px; }
   .save-current { color:#9aa89e; font-size:11px; }
 
-  /* 4段目：成績。左右に分けず、中央にまとめます */
+  /* 3段目：成績。左右に分けず、中央にまとめます */
   .result-stats { display:grid; justify-items:center; gap:6px; }
+  /* 7段目：送信の状態と再挑戦のボタンを、結果画面のいちばん下に中央でそろえます */
+  .result-actions { display:grid; justify-items:center; gap:6px; }
   .record-status { margin:0 !important; }
   /*
    * どこでその点が入ったかを棒で比べます。

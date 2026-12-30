@@ -1,7 +1,7 @@
 // 結果画面のパネルです。
 //
-// 上から順に、今回の順位 → スコア → 点数の内訳とランキング →
-// クリア枚数やミス率などの成績、という並びで読みます。
+// 上から順に、今回の順位 → スコア → クリア枚数やミス率などの成績 →
+// 点数の内訳とランキング、という並びで読みます。
 
 import { useState } from 'react';
 import { defaultName, nameMaxLength } from '../game-rules';
@@ -348,26 +348,7 @@ export function ResultPanel(props: Props) {
         </strong>
       </div>
 
-      {/* 3段目：点数の内訳（横幅いっぱいに出します） */}
-      {endless
-        ? <p className="score-note">採点なしの練習のため、点数はつきません。</p>
-        : <ScoreDetail breakdown={props.breakdown} deckSize={props.deckSize} />}
-
-      {/* 名前はランキングの上に1か所だけ置きます */}
-      {showRanking && <NameField props={props} />}
-
-      {/* 4段目：左右に分けて、このモードのランキングと総合ランキングを並べます */}
-      {showRanking && (
-        <div className="result-rankings">
-          <ConditionRanking props={props} />
-          <GlobalRanking props={props} />
-        </div>
-      )}
-
-      {/* 5段目：速さだけを見る速度ランキング。スコアとは別の物差しで並びます */}
-      {showRanking && <SpeedSection props={props} />}
-
-      {/* 6段目：クリア枚数やミス率などの成績 */}
+      {/* 3段目：クリア枚数やミス率などの成績。スコアのすぐ下で根拠として読みます */}
       <div className="result-stats">
         {/* 練習モードは暗唱ではないので、ヒントの内訳は出しません */}
         {props.mode === 'recall' && !props.drill && (
@@ -390,8 +371,29 @@ export function ResultPanel(props: Props) {
           </div>
           <div><dt>ミス率</dt><dd>{measured.missRate}%</dd></div>
         </dl>
+      </div>
 
-        {/* 送信の状態は、成績の下に小さく出します */}
+      {/* 4段目：点数の内訳（横幅いっぱいに出します） */}
+      {endless
+        ? <p className="score-note">採点なしの練習のため、点数はつきません。</p>
+        : <ScoreDetail breakdown={props.breakdown} deckSize={props.deckSize} />}
+
+      {/* 名前はランキングの上に1か所だけ置きます */}
+      {showRanking && <NameField props={props} />}
+
+      {/* 5段目：左右に分けて、このモードのランキングと総合ランキングを並べます */}
+      {showRanking && (
+        <div className="result-rankings">
+          <ConditionRanking props={props} />
+          <GlobalRanking props={props} />
+        </div>
+      )}
+
+      {/* 6段目：速さだけを見る速度ランキング。スコアとは別の物差しで並びます */}
+      {showRanking && <SpeedSection props={props} />}
+
+      {/* 7段目：送信の状態と再挑戦。いちばん下に小さくまとめます */}
+      <div className="result-actions">
         {!endless && (
           <p role="status" className="record-status">
             {props.recordStatus}
