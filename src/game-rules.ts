@@ -180,15 +180,17 @@ export function karutaDisplayScoreRate(display: KarutaDisplayMode) {
  * かるたは「読まれた上の句から下の句を思い出し、盤面から探して打つ」遊びです。
  * 一首をまるごと覚えていないと取れないため、ほかの難易度より高い倍率にしています。
  * 盤面の枚数は「達成の割合」で効かせ、100首モード（100首で1.0）と同じ考え方で
- * 7枚そろえて1.0になるようにしています（karutaAchievementBase）。
+ * 10枚そろえて1.0になるようにしています（karutaAchievementBase）。
+ * 元は7枚でしたが、実データを逆算した結果、固定時間一首の高得点記録と
+ * 競技かるたの記録が釣り合うのは10枚がちょうど良いことがわかりました。
  */
 export const karutaMultiplier = 8.0;
 
 /**
  * 競技かるたの達成の割合の基準枚数。
- * 7枚を全部取ると達成の割合が1.0になります（25枚なら約3.6）。
+ * 10枚を全部取ると達成の割合が1.0になります（25枚なら2.5）。
  */
-export const karutaAchievementBase = 7;
+export const karutaAchievementBase = 10;
 
 /**
  * お手つき（読まれた札ではない札を取った）1回で失う秒数。

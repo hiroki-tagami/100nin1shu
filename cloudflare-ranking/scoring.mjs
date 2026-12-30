@@ -20,8 +20,8 @@ const levels = {
 export const karutaMultiplier = 8.0;
 /** 競技かるたの1枚あたりの打数（下の句と同じ長さ）。 */
 export const karutaKeysPerCard = 32.0;
-/** 競技かるたの達成の割合の基準枚数。7枚で1.0になります。 */
-const karutaAchievementBase = 7;
+/** 競技かるたの達成の割合の基準枚数。10枚で1.0になります。 */
+const karutaAchievementBase = 10;
 /** お手つき1回あたりの減点の強さ。 */
 const karutaFoulPenaltyRate = 2.8;
 

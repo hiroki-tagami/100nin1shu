@@ -126,8 +126,9 @@ function deriveInputs(row) {
   if (target) inputs.finishRequired = true;
   /*
    * とりかかり（reactionSeconds）は元の記録に残っていないため、
-   * プレイ時間から推定して補います。正確な値ではありませんが、
-   * 保存されていないよりは「覚えているかどうか」の差が出やすくなります。
+   * プレイ時間から推定して補います。実データを逆算した結果、
+   * 競技かるたの旧記録は「プレイ時間の半分を取りかかりに費やした」とみなすと、
+   * 固定時間一首の高得点記録と釣り合いました。
    * 新しい記録ではクライアントから正確な値が送られます。
    */
   if (inputs.boardCards != null) {
@@ -410,10 +411,11 @@ export class Rankings extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY, value TEXT NOT NULL
     )`);
-    const rows = this.sql.exec('SELECT id, competition, mode, inputs FROM records').toArray();
+    const rows = this.sql.exec('SELECT id, competition, mode, setting, completed, time, correct, mistakes, inputs FROM records').toArray();
     let updated = 0;
     for (const row of rows) {
-      const inputs = refreshInputs(row.competition, row.mode, parseInputs(row.inputs));
+      const derived = deriveInputs(row);
+      const inputs = refreshInputs(row.competition, row.mode, derived ?? parseInputs(row.inputs));
       const score = scoreOf(inputs);
       if (!inputs || score == null) continue;
       this.sql.exec('UPDATE records SET inputs=?, score=? WHERE id=?', JSON.stringify(inputs), score, row.id);
